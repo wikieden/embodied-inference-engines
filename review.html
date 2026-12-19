@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>复习卡片 · 具身智能与多模态推理引擎 · 具身智能与多模态推理引擎</title>
+<meta name="description" content="复习卡片 · 具身智能与多模态推理引擎 · 《具身智能与多模态推理引擎》：从具身 VLA 的三段异构子图（ViT 视觉编码 + VLM 前缀 + 扩散/Flow 动作专家）讲起，走过计算图 IR 与算子融合、CUDA Stream / CUDA Graph、PagedAttention / RadixAttention、多路相机 GPU 预处理、视觉 Token 剪枝与 EPD 分离、KV">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/review.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="复习卡片 · 具身智能与多模态推理引擎 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="复习卡片 · 具身智能与多模态推理引擎 · 《具身智能与多模态推理引擎》：从具身 VLA 的三段异构子图（ViT 视觉编码 + VLM 前缀 + 扩散/Flow 动作专家）讲起，走过计算图 IR 与算子融合、CUDA Stream / CUDA Graph、PagedAttention / RadixAttention、多路相机 GPU 预处理、视觉 Token 剪枝与 EPD 分离、KV">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/review.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="复习卡片 · 具身智能与多模态推理引擎 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="复习卡片 · 具身智能与多模态推理引擎 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="复习卡片 · 具身智能与多模态推理引擎 · 《具身智能与多模态推理引擎》：从具身 VLA 的三段异构子图（ViT 视觉编码 + VLM 前缀 + 扩散/Flow 动作专家）讲起，走过计算图 IR 与算子融合、CUDA Stream / CUDA Graph、PagedAttention / RadixAttention、多路相机 GPU 预处理、视觉 Token 剪枝与 EPD 分离、KV">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"复习卡片 · 具身智能与多模态推理引擎"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>复习卡片 · 具身智能与多模态推理引擎</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<a class="brand" href="index.html">具身智能与多模态推理引擎</a>
+<a href="lessons/index.html">讲义目录</a>
+<a href="animations/index.html">动画</a>
+<a href="review.html">复习卡片</a>
+<a href="lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<main>
+<h1 id="_1">复习卡片 · 具身智能与多模态推理引擎</h1>
+<h2 id="_2">怎么用</h2>
+<ul>
+<li>卡片编号以 <strong><code>IE</code></strong> 开头（Inference Engines）。</li>
+<li>讲解中卡住、追问、答错的点，以及必须记住的公式 / 架构判断，当场追加到这里。</li>
+<li>对 AI 说 <strong>"复习"</strong>，按间隔挑到期卡片考你，答完更新复习记录。</li>
+<li><strong>复习间隔</strong>：第 1 次 → 隔 1 天 → 3 天 → 7 天 → 14 天 → 30 天；连续答对 5 次移入「已掌握」。</li>
+</ul>
+<hr />
+<h2 id="_3">待复习</h2>
+<h3 id="ie01-vla">IE01 · 为什么具身 VLA 的一次推理是“三段异构图”？各段分别卡在算力还是带宽？</h3>
+<p>来源：<a href="lessons/01-why-multimodal-engine.html">第 1 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ol>
+<li><strong>① 视觉编码（ViT）</strong>：多路相机并发、固定形状、Token 多，<strong>算力主导（Compute-bound）</strong>；</li>
+<li><strong>② VLM Prefill</strong>：视觉 + 文本共几百到上千 Token 一次过主干并冻结 KV Cache，<strong>算力主导（Compute-bound）</strong>；</li>
+<li><strong>③ 动作专家（Action Expert / ODE 多步去噪）</strong>：batch = 1 且每步 Token 很少，每走一步都要从 HBM 完整重读一遍权重，<strong>显存带宽主导（Memory-bandwidth-bound）</strong>。</li>
+</ol>
+<p>公式：<span class="arithmatex">\(T_{\text{stage}} = \max(\text{FLOPs}/F_{\text{eff}},\; \text{Bytes}/B_{\text{eff}})\)</span>。简化例子（100 TFLOPS / 200 GB/s）：0.3B 动作专家跑 10 步算力只要 3 ms，读权重却要 30 ms（慢 10 倍）。</p>
+</details>
+<h3 id="ie02-llm-p99">IE02 · 云端 LLM 服务引擎与具身端侧引擎的核心优化目标有什么本质区别？为什么看 p99 而不是均值？</h3>
+<p>来源：<a href="lessons/01-why-multimodal-engine.html">第 1 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ul>
+<li><strong>云端 LLM 引擎（vLLM / SGLang）</strong>：追求<strong>多请求吞吐（tokens/s）</strong>，靠 Continuous Batching 把 batch 拉大，把读权重的时间摊给几十个请求；</li>
+<li><strong>具身端侧引擎</strong>：batch = 1 没人可摊，死守<strong>确定性 p99 尾延迟</strong>。</li>
+<li>在 50 Hz（<span class="arithmatex">\(\Delta t = 20\text{ ms}\)</span>）控制下，延迟 <span class="arithmatex">\(L\)</span> 导致过期步数 <span class="arithmatex">\(d = \lceil L \cdot f \rceil\)</span>。均值 120 ms 只过期 6 步，但只要 p99 偶发抖到 380 ms（19 步），几十秒内就会触发一次动作块断粮、机器人僵住或抽搐。</li>
+</ul>
+</details>
+<h3 id="ie03-pytorch-timeperf_counter-torchcudaevent">IE03 · 为什么 PyTorch 代码计时不能直接用 <code>time.perf_counter()</code>，而要用 <code>torch.cuda.Event</code>？</h3>
+<p>来源：<a href="lessons/01-why-multimodal-engine.html">第 1 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>CUDA Kernel 的提交（launch）是<strong>异步的</strong>：CPU 把指令塞进 CUDA Stream 队列后立刻返回，GPU 可能还没开始算。直接用 <code>time.perf_counter()</code> 量到的只是 CPU 发令耗时。</p>
+<p>正确做法是在各子图边界插入 <code>torch.cuda.Event(enable_timing=True).record()</code>，只在最末尾调用一次 <code>torch.cuda.synchronize()</code>，再用 <code>e0.elapsed_time(e1)</code> 读取 GPU 端真实执行时间，既准确又不打断流水线。</p>
+</details>
+<h3 id="ie04-operator-fusion-add-rmsnorm-silu-2">IE04 · 算子融合（Operator Fusion）不减少浮点运算量，为什么能把 <code>Add → RMSNorm → SiLU</code> 提速 2 倍以上？</h3>
+<p>来源：<a href="lessons/02-graph-ir-and-fusion.html">第 2 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>未融合时 3 个小算子共触发 <strong>7 次 HBM 往返</strong>（读 <span class="arithmatex">\(x,r\)</span> 写 <span class="arithmatex">\(y_1\)</span>；读 <span class="arithmatex">\(y_1\)</span> 写 <span class="arithmatex">\(y_2\)</span>；读 <span class="arithmatex">\(y_2\)</span> 写 <span class="arithmatex">\(y_3\)</span>）；融合为 1 个 Kernel 后，中间张量 <span class="arithmatex">\(y_1, y_2\)</span> 全部留在高速片上 SRAM / 寄存器里接力，只从 HBM 读 <span class="arithmatex">\(x, r\)</span> 并写回 <span class="arithmatex">\(y_3\)</span>（仅 <strong>3 次 HBM 访问</strong>）。</p>
+<p>HBM 搬运量直接减少 <span class="arithmatex">\((7-3)/7 = 57.1\%\)</span>（对 <code>[1, 800, 2048]</code> BF16，从 <code>22.94 MB</code> 降到 <code>9.83 MB</code>），带宽受限场景下等价提速 <code>2.33×</code>。</p>
+</details>
+<h3 id="ie05-shape-bucketingpadding">IE05 · 什么是静态图分桶（Shape Bucketing）？为什么推理引擎宁可多算一点补零（padding）也要用它？</h3>
+<p>来源：<a href="lessons/02-graph-ir-and-fusion.html">第 2 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>提前固定几档输入尺寸（如 <code>[256, 512, 768, 1024]</code>），运行时把变长输入 <span class="arithmatex">\(N\)</span> 向上补零到最近一档 <span class="arithmatex">\(B_k \ge N\)</span>，浪费率为 <span class="arithmatex">\((B_k - N)/B_k\)</span>（如 <span class="arithmatex">\(N=600\)</span> 落入 <code>768</code> 桶浪费 <code>21.9%</code>）。</p>
+<p>代价是少量可控补零，换来的是：<strong>零运行时 JIT 重编译毛刺、静态图最优 Kernel 挑核、以及可录制成 CUDA Graph 重放</strong>，整体比回退动态 Eager 快数倍。</p>
+</details>
+<h3 id="ie06-ir">IE06 · 计算图 IR 在融合之前通常会做哪三件“零代价白赚”的图清理？</h3>
+<p>来源：<a href="lessons/02-graph-ir-and-fusion.html">第 2 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ol>
+<li><strong>常量折叠（Constant Folding）</strong>：把推理期不变的缩放系数、位置编码表等在编译期直接算死；</li>
+<li><strong>死代码消除（Dead Code Elimination）</strong>：删掉训练期残留的 Dropout、辅助分支和无用转置；</li>
+<li><strong>布局统一（Layout Propagation）</strong>：消除卷积（NHWC）与线性层之间多余的 <code>Transpose</code>。</li>
+</ol>
+</details>
+<h3 id="ie07-kernel-launch-rtx-5090-batch-cuda-graph">IE07 · 什么是 Kernel Launch 墙？为什么越快的新卡（如 RTX 5090）跑小 batch 动作专家时 CUDA Graph 收益越大？</h3>
+<p>来源：<a href="lessons/03-runtime-cuda-graph.html">第 3 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>Eager 模式下总耗时为 <span class="arithmatex">\(T_{\text{eager}} = K \cdot \max(t_{\text{cpu}}, t_{\text{gpu}})\)</span>。当 GPU 越快、单核执行时间 <span class="arithmatex">\(t_{\text{gpu}}\)</span>（如 4 μs）短于 CPU 提交指令耗时 <span class="arithmatex">\(t_{\text{cpu}}\)</span>（如 12 μs）时，GPU 大量时间在空等 CPU 发令。</p>
+<p>CUDA Graph 把 <span class="arithmatex">\(K\)</span> 个碎核提前录制，运行时 CPU 仅发 1 次令（~25 μs），耗时降为 <span class="arithmatex">\(t_{\text{graph}} + K \cdot t_{\text{gpu}}\)</span>（400 核从 <code>4.80 ms</code> 压到 <code>1.625 ms</code>，提速 <code>2.95×</code>）。</p>
+</details>
+<h3 id="ie08-cuda-graph">IE08 · 录制 CUDA Graph 有哪三条铁规矩？</h3>
+<p>来源：<a href="lessons/03-runtime-cuda-graph.html">第 3 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ol>
+<li><strong>显存地址固定</strong>：输入输出必须 <code>copy_()</code> 进预先分配的静态 Buffer，图内禁止动态 <code>malloc</code>；</li>
+<li><strong>张量形状固定</strong>：变长输入必须通过分桶为每个桶单独录图；</li>
+<li><strong>禁止 CPU-GPU 同步</strong>：图内不能出现 <code>.item()</code>、<code>print</code> 或依赖张量数值的 Python 控制流。</li>
+</ol>
+</details>
+<h3 id="ie09-cuda-stream-pinned-memory">IE09 · CUDA Stream 多流并行如何加速多路相机推理？为什么必须配合 Pinned Memory？</h3>
+<p>来源：<a href="lessons/03-runtime-cuda-graph.html">第 3 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>GPU 拥有独立的拷贝引擎（DMA Copy Engine）和计算引擎（Compute Engine）。用多条 CUDA Stream 可以把后一路相机的 H2D 拷贝藏进前一路相机的 ViT 计算里（3 路串行 <code>8.4 ms</code> → 重叠 <code>6.8 ms</code>）。</p>
+<p>必须把主机端图像放进 <strong>Pinned Memory（页锁定内存）</strong>，DMA 控制器才能不经 CPU 中转直接异步搬运；普通可分页内存的 <code>.to("cuda", non_blocking=True)</code> 会退化成同步拷贝。</p>
+</details>
+<h3 id="ie10-pagedattention-kv-cache-746-15">IE10 · PagedAttention 如何把 KV Cache 显存浪费率从 74.6% 压到 1.5%？</h3>
+<p>来源：<a href="lessons/04-llm-engine-core.html">第 4 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>传统做法按 <code>max_len=2048</code> 连续预留显存，实际 520 Token 浪费 <span class="arithmatex">\((2048-520)/2048 = 74.6\%\)</span>。</p>
+<p>PagedAttention 借鉴操作系统虚拟内存分页，将 KV 池切为固定大小的物理块（如 <code>block_size=16</code>），每条请求靠页表（Block Table）按需动态领块；520 Token 只领 <span class="arithmatex">\(\lceil 520/16 \rceil = 33\)</span> 块（528 槽），内部碎片锁死在最后一块尾巴里（<span class="arithmatex">\(8/528 = 1.5\%\)</span>）。</p>
+</details>
+<h3 id="ie11-continuous-batching-chunked-prefill">IE11 · Continuous Batching 与 Chunked Prefill 各自解决什么调度痛点？</h3>
+<p>来源：<a href="lessons/04-llm-engine-core.html">第 4 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ul>
+<li><strong>Continuous Batching（迭代级调度）</strong>：短请求吐出 <code>&lt;EOS&gt;</code> 后在下一步立刻释放槽位并插入新请求，消灭静态批处理的末尾空等气泡；</li>
+<li><strong>Chunked Prefill（分块预填充）</strong>：把很长的新请求 Prefill 切成小块，和正在运行的 Decode 混在一个 batch 里跑，防止长 Prefill 霸占 GPU 导致在线请求 TPOT 剧烈卡顿。</li>
+</ul>
+</details>
+<h3 id="ie12-radixattention">IE12 · RadixAttention 的核心数据结构是什么？为什么具身多轮循环收益极大？</h3>
+<p>来源：<a href="lessons/04-llm-engine-core.html">第 4 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>把已计算的 KV Cache 块挂进一棵<strong>基数前缀树（Radix Tree）</strong>，请求结束后不立刻销毁，显存紧张时按 LRU 从叶子逐出。</p>
+<p>具身 Agent 每轮循环都带大量不变的系统提示词、安全宪法和场景描述（如 600 Token），新增观测仅 200 Token；Radix Tree 命中 600 Token 后只需算 200 Token，Prefill 直接省掉 <code>75%</code>（<code>4×</code> 提速）。</p>
+</details>
+<h3 id="ie13-3-cpu-pilopencv-gpu">IE13 · 为什么 3 路相机预处理不能在 CPU 用 PIL/OpenCV 串行跑？GPU 融合预处理能快多少？</h3>
+<p>来源：<a href="lessons/05-vision-encoder-pipeline.html">第 5 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>3 路 640×480 RGB 图像在 CPU 串行做 Resize + Normalize + 转 CHW 要花 <code>3 × 3.2 = 9.60 ms</code>，直接吃掉 50 Hz 控制周期的一半。</p>
+<p>改为把原始 <code>uint8</code> 放进 Pinned Memory 异步 DMA 进 GPU（<code>2.76 MB / 10 GB/s = 0.28 ms</code>），再用单融合 GPU Kernel 并发完成缩放、归一与转置（<code>0.35 ms</code>），合计仅 <code>0.63 ms</code>，提速 <code>15.2×</code> 且零 GIL 阻塞。</p>
+</details>
+<h3 id="ie14-vit-batch-n">IE14 · 多视角相机图像进 ViT 时为什么要合并成 <code>Batch = N</code> 一次性前向？</h3>
+<p>来源：<a href="lessons/05-vision-encoder-pipeline.html">第 5 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>如果用 <code>for</code> 循环逐路调 3 次 ViT，每次都要把 ViT 的全部权重从 HBM 重读一遍，且 Kernel 发令次数翻 3 倍；合并为 <code>[3, 3, 224, 224]</code> 一次性前向，权重只读 1 遍，算力利用率拉满，输出 <code>[3, 256, D]</code> 直接 <code>reshape</code> 成 <code>[1, 768, D]</code> 交给 VLM。</p>
+</details>
+<h3 id="ie15-gr00t-2-prefetching-vit">IE15 · GR00T 2 里的视频编码预取（Prefetching）是怎么抹掉 ViT 延迟的？</h3>
+<p>来源：<a href="lessons/05-vision-encoder-pipeline.html">第 5 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>相机以 30 Hz 持续吐图，而策略每 100–200 ms 才推理一次。后台常驻的 ViT 预取线程在每帧图像到达时就提前编成 Embedding 存入环形缓冲，等策略真正发起预测时历史帧特征已在显存就绪，把 ViT 编码移出了关键路径。</p>
+</details>
+<h3 id="ie16-token-50-27">IE16 · 视觉 Token 剪枝保留 50% 时，为什么自注意力计算量能直接降到 27%？</h3>
+<p>来源：<a href="lessons/06-vision-token-pruning.html">第 6 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>768 视觉 + 32 文本 = 800 Token，视觉占 96%。视觉剪掉一半后总长变为 <span class="arithmatex">\(384 + 32 = 416\)</span> Token：
+- 线性层算力 <span class="arithmatex">\(\propto N\)</span>：降为 <span class="arithmatex">\(416 / 800 = 52.0\%\)</span>；
+- 自注意力算力 <span class="arithmatex">\(\propto N^2\)</span>：降为 <span class="arithmatex">\((416 / 800)^2 = 27.0\%\)</span>（直接砍掉 73%！），同时冻结 KV 显存近乎减半。</p>
+</details>
+<h3 id="ie17-token">IE17 · 视觉 Token 压缩的三条主流路线分别是什么？哪条可以免重训？</h3>
+<p>来源：<a href="lessons/06-vision-token-pruning.html">第 6 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ol>
+<li><strong>浅层注意力剪枝（FastV）</strong>：跑完第 2–3 层按注意力得分保留 Top-<span class="arithmatex">\(r\)</span> 前景 Token，<strong>完全免重训</strong>；</li>
+<li><strong>相似块合并（ToMe）</strong>：将余弦相似度高的背景 patch 两两合并，保留全局颜色/光照信息；</li>
+<li><strong>空间池化 / 动态分辨率（如 2×2 Pixel Shuffle）</strong>：进 VLM 前直接压缩空间维度，通常需训练期配合。</li>
+</ol>
+</details>
+<h3 id="ie18-vla-cache">IE18 · 跨帧视觉缓存（VLA-Cache）的原理是什么？为什么必须定期做全量刷新？</h3>
+<p>来源：<a href="lessons/06-vision-token-pruning.html">第 6 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>机器人操作相邻两帧中约 70% 的桌面背景静止不动。逐 patch 算相邻帧余弦相似度，高于阈值（如 0.98）的静止块直接复用上一帧 KV，仅重算 30% 的运动机械臂与目标物体区域。</p>
+<p>必须每隔 <span class="arithmatex">\(T_{\text{refresh}}\)</span> 帧强制全量刷新（类似视频 I 帧），以防光照缓慢变化或微小误差累积导致抓取偏移。</p>
+</details>
+<h3 id="ie19-prefix-caching">IE19 · 什么是多模态 Prefix Caching 的“位置陷阱”？正确的序列排布是什么？</h3>
+<p>来源：<a href="lessons/07-multimodal-prefill-cache.html">第 7 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>因果注意力（Causal Mask）下，后面的 Token 依赖前面的所有 Token。若把动态图像排在最前面（<code>[动态图] + [固定指令]</code>），每帧图像一变，后面的固定指令全部失效（命中率 0%）。</p>
+<p>正确排布是<strong>静态在前、动态在后</strong>：<code>[固定系统与任务指令] + [静态参考图/先验] + [当前动态相机帧]</code>，静态前缀 100% 命中缓存（如 456 / 968 = 47.1%）。</p>
+</details>
+<h3 id="ie20-token_ids-prefix-cache">IE20 · 为什么多模态引擎不能只拿 <code>token_ids</code> 算 Prefix Cache 块哈希？</h3>
+<p>来源：<a href="lessons/07-multimodal-prefill-cache.html">第 7 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>所有图片位置在 <code>token_ids</code> 里都是相同的 <code>&lt;image_pad&gt;</code> 占位 ID。若只哈希 <code>token_ids</code>，会把两张完全不同的图片误判为同一前缀，造成严重误复用。必须把<strong>图像内容哈希（或唯一 UUID）+ 块内偏移</strong>一起混入链式块哈希。</p>
+</details>
+<h3 id="ie21-vit-vlm-kv-cache">IE21 · ViT 输出的视觉特征是怎么进入 VLM 并与文本共享 KV Cache 的？</h3>
+<p>来源：<a href="lessons/07-multimodal-prefill-cache.html">第 7 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>先经 <strong>Projector（线性层或 MLP）</strong> 把视觉特征维度 <span class="arithmatex">\(D_{\text{vis}}\)</span> 对齐到语言主干维度 <span class="arithmatex">\(D_{\text{llm}}\)</span>，再通过 <strong>Scatter 操作</strong> 原地替换文本 Embedding 中的 <code>&lt;image_pad&gt;</code> 占位槽；进入 VLM 第 0 层后，图文 Token 形态完全一致，共享同一套 PagedAttention 分页 KV Cache。</p>
+</details>
+<h3 id="ie22-epd">IE22 · 什么是 EPD 分离架构？它解决了单卡耦合部署的哪两个痛点？</h3>
+<p>来源：<a href="lessons/08-epd-disaggregation.html">第 8 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p><strong>EPD = Encoder-Prefill-Decode 分离</strong>，把 ViT 视觉编码器（E）拆到独立节点池，与 VLM Prefill/Decode（P/D）解耦。</p>
+<p>解决两大痛点：① 消除突发视觉编码对低延迟 Decode 的算力抢占与 TPOT 抖动；② 解决扩缩容错配（扩展轻量 ViT 并发时不必连带复制庞大的 VLM 权重）。</p>
+</details>
+<h3 id="ie23-vit-e-p-kv-cachep-d">IE23 · 为什么把分离切分点放在 ViT 输出（E → P）比放在 KV Cache（P → D）传输门槛低得多？</h3>
+<p>来源：<a href="lessons/08-epd-disaggregation.html">第 8 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>768 个视觉 Token（<span class="arithmatex">\(D=2048\)</span>, BF16）的 ViT Embedding 仅 <strong><span class="arithmatex">\(3.15\text{ MB}\)</span></strong>，同机 SHM / NVLink / 局域网传输不到 <code>0.5 ms</code>；而 3B VLM（28 层、4 KV 头、128 维、800 Token）的全量 KV Cache 高达 <strong><span class="arithmatex">\(45.88\text{ MB}\)</span></strong>，两者相差 <strong>14.6 倍</strong>！</p>
+</details>
+<h3 id="ie24-epd-e-pd">IE24 · EPD 分离架构下，E 节点与 P/D 节点的理想配卡比例怎么算？</h3>
+<p>来源：<a href="lessons/08-epd-disaggregation.html">第 8 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>按单请求在两端的耗时比例分配：<span class="arithmatex">\(N_{\text{PD}} / N_{\text{E}} \approx (T_{\text{P}} + T_{\text{D}}) / T_{\text{E}}\)</span>。</p>
+<p>例如 <span class="arithmatex">\(T_{\text{E}} = 12\text{ ms}\)</span>、<span class="arithmatex">\(T_{\text{P}} + T_{\text{D}} = 68\text{ ms}\)</span> 时，配比约 <code>1 : 5.7</code>（1 台 E 节点刚好喂饱 5–6 台 P/D 节点），实现流水线吞吐均衡。</p>
+</details>
+<h3 id="ie25-50-7-dof">IE25 · 生成 50 步×7 DoF 动作块，四类动作头的带宽下限排序与核心权衡是什么？</h3>
+<p>来源：<a href="lessons/09-action-head-profiles.html">第 9 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>200 GB/s BF16 下的带宽下限：
+1. <strong>自回归 256 格（7B×350 词）</strong>：<code>24.5 s</code>（多峰强，极慢）；
+2. <strong>FAST 压缩自回归（3B×35 词）</strong>：<code>1.05 s</code>（快 23×，仍难高频实时）；
+3. <strong>并行回归 OFT（7B×1 次）</strong>：<code>70 ms</code>（快，但 L1 单峰回归易在多峰场景平均撞墙）；
+4. <strong>Flow 动作专家（0.3B×10 步）</strong>：<code>30 ms</code>（同时拿下高频率与多峰分布）。</p>
+</details>
+<h3 id="ie26-batch-1">IE26 · batch = 1 时动作头的显存带宽耗时下限公式是什么？</h3>
+<p>来源：<a href="lessons/09-action-head-profiles.html">第 9 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<div class="arithmatex">\[T_{\text{head}} = \frac{N_{\text{head\_params}} \cdot b \cdot S_{\text{steps}}}{B_{\text{eff}}}\]</div>
+<p>降低延迟的三条杠杆：压小动作头参数量 <span class="arithmatex">\(N\)</span>、压少循环步数 <span class="arithmatex">\(S\)</span>、压缩每参数字节数 <span class="arithmatex">\(b\)</span>（配融合反量化）。</p>
+</details>
+<h3 id="ie27-flow-matching-30-ms">IE27 · 为什么 Flow Matching 动作专家能在保住多峰分布的同时做到 30 ms？</h3>
+<p>来源：<a href="lessons/09-action-head-profiles.html">第 9 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>把 3B–7B 的 VLM 留在只需算 1 次的前缀理解阶段，把需要循环 10 步的生成任务剥离给只有 300M 的轻量动作专家，10 步总读权重仅 <code>6.0 GB</code>，既能从噪声采样出锐利多峰连续轨迹，又摆脱了重读大模型的带宽枷锁。</p>
+</details>
+<h3 id="ie28-0-vlm-kv-cache-10">IE28 · π0 里 VLM 的 KV Cache 为什么可以安全冻结 10 步不变？</h3>
+<p>来源：<a href="lessons/10-kv-freeze-action-expert.html">第 10 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>因为采用<strong>块状因果遮罩（Block-wise Causal Mask）</strong>：VLM 前缀块内部双向互看，但严格<strong>禁止看到后面的状态和带噪动作块</strong>。所以 10 步 ODE 去噪期间无论动作如何迭代，VLM 各层算出的 K、V 严格不变，只需算 1 次并原地冻结（510 ms → 78.74 ms，提速 <code>6.48×</code>）。</p>
+</details>
+<h3 id="ie29-kv-10-kv">IE29 · 冻结 KV 后，10 步去噪读取冻结 KV 的代价大吗？</h3>
+<p>来源：<a href="lessons/10-kv-freeze-action-expert.html">第 10 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>极小。PaliGemma-3B（18 层、MQA 1 KV 头、256 维、800 Token、BF16）单步冻结 KV 仅 <code>14.75 MB</code>，在 200 GB/s 带宽下读 10 遍合计才 <strong><code>0.74 ms</code></strong>，相比省下的 432 ms VLM 重复计算几乎可以忽略。</p>
+</details>
+<h3 id="ie30-kv-torchcatk_frozen-k_act">IE30 · 为什么动作专家读冻结 KV 时不能每步 <code>torch.cat([k_frozen, k_act])</code>？</h3>
+<p>来源：<a href="lessons/10-kv-freeze-action-expert.html">第 10 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>每步 <code>torch.cat</code> 会触发动态显存分配并把 15 MB 冻结 KV 反复整块搬运拷贝，且破坏静态地址导致无法录制 CUDA Graph。正确做法是预分配 850 长的静态工作区，前 800 槽固定不变，每步仅将 50 个动作 Token <code>copy_()</code> 进末尾（或用 FlashInfer 分段读取）。</p>
+</details>
+<h3 id="ie31-flow">IE31 · 扩散 / Flow 动作头加速的“三连击”分别是什么？</h3>
+<p>来源：<a href="lessons/11-diffusion-flow-acceleration.html">第 11 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ol>
+<li><strong>Reflow / 蒸馏降步数</strong>：拉直轨迹把 10 步压到 4 步（33.84 → 15.84 ms）；</li>
+<li><strong>步间特征缓存（TeaCache）</strong>：利用去噪 U 型变化率曲线，在中间几乎不变的步直接复用上一步残差（→ 13.44 ms）；</li>
+<li><strong>整段展开录制单张 CUDA Graph</strong>：把 4 步循环一锅端录成 1 张图，抹掉 3.81 ms CPU 发令墙（→ 9.63 ms，总提速 <code>3.51×</code>）。</li>
+</ol>
+</details>
+<h3 id="ie32-teacache">IE32 · TeaCache 的物理直觉是什么？为什么它只在中间步有效？</h3>
+<p>来源：<a href="lessons/11-diffusion-flow-acceleration.html">第 11 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>相邻去噪步的特征相对变化率呈 <strong>U 型曲线</strong>：开头 1–2 步（从纯噪声定方向）和末尾 1–2 步（精修夹爪闭合）变化剧烈，不可跳过；中间步速度场几乎不变（<span class="arithmatex">\(\delta_t &lt; \theta\)</span>），可安全复用上一步特征。</p>
+</details>
+<h3 id="ie33-4-ode-cuda-graph-graph-python">IE33 · 为什么把整段 4 步 ODE 展开录进同一张 CUDA Graph 比录“单步 Graph + 外层 Python 循环”更好？</h3>
+<p>来源：<a href="lessons/11-diffusion-flow-acceleration.html">第 11 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>步数固定、时间步常量提前已知、每步形状完全一致；展开录成单张 Graph 可以消除外层 4 次 Python 循环与 CPU-GPU 交接开销，把 320 个碎核压缩成 1 次 25 μs 的 Graph Replay。</p>
+</details>
+<h3 id="ie34-naive-int8-fp16-25">IE34 · 为什么 Naive INT8 量化反而比 FP16 慢 2.5 倍？真正快的量化核怎么做？</h3>
+<p>来源：<a href="lessons/12-operator-precision-and-quant-kernels.html">第 12 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>Naive INT8 先读 3 GB INT8 权重 → 反量化成 6 GB FP16 <strong>写回 HBM</strong> → GEMM 再读 6 GB FP16，总搬运高达 <strong>15 GB</strong>（75 ms），反比 FP16（6 GB / 30 ms）慢 <code>2.5×</code>。</p>
+<p>真正快的 <strong>Fused Dequant + GEMM</strong>（Marlin / DeepGEMM / TRT-FP8）在片上<strong>寄存器里边解包边乘加</strong>，绝不写回 HBM（W8A16 15.25 ms、W4A16 8.0 ms）。</p>
+</details>
+<h3 id="ie35-fp32">IE35 · 推理引擎中哪些算子必须死守 FP32 累加器？为什么？</h3>
+<p>来源：<a href="lessons/12-operator-precision-and-quant-kernels.html">第 12 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ol>
+<li><strong>RMSNorm / LayerNorm</strong>：平方和 <span class="arithmatex">\(\sum x_i^2\)</span> 极易超过 FP16 上限 <code>65504</code> 变 <code>inf/NaN</code>；</li>
+<li><strong>Softmax</strong>：指数运算微小误差会反转概率排序；</li>
+<li><strong>RoPE 旋转位置编码</strong>：BF16 仅 7 位尾数会导致长程相位漂移；</li>
+<li><strong>动作头 ODE 积分与最终投影</strong>：防毫米级偏置在 50 Hz 闭环里定向累积放大。</li>
+</ol>
+</details>
+<h3 id="ie36-smoothquant-outlier">IE36 · SmoothQuant 如何解决激活异常值（Outlier）撑爆量化网格的问题？</h3>
+<p>来源：<a href="lessons/12-operator-precision-and-quant-kernels.html">第 12 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>利用恒等式 <span class="arithmatex">\(Y = (X \cdot \text{diag}(s)^{-1})(\text{diag}(s) \cdot W)\)</span>，离线把异常通道的缩放因子 <span class="arithmatex">\(s_j = \max(|X_j|)^\alpha / \max(|W_j|)^{1-\alpha}\)</span> 吸收进权重与前一层 Norm。峰值 64.0 压到 11.31 后，INT8 步长缩窄 <code>5.66×</code>，正常通道相对误差从 16% 降到 &lt; 3%。</p>
+</details>
+<h3 id="ie37-trainerrollout">IE37 · 为什么同一套权重下，后训练（Trainer）和推理引擎（Rollout）算出的数值会不一致？</h3>
+<p>来源：<a href="lessons/13-posttrain-infer-mismatch-and-badcases.html">第 13 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>五大算子级差异：① 浮点加法不满足结合律，PagedAttention Split-KV 归约顺序与训练连续 FA2 不同；② Batch=64 GEMM Tiling vs Batch=1 Split-K GEMV；③ 融合核消除了中间 BF16 舍入点；④ FP8 / 量化块缩放截断；⑤ 图像预处理算子（PIL vs GPU interpolate）不对齐。</p>
+</details>
+<h3 id="ie38-rl-0015-log-prob-grpo-ppo">IE38 · RL 后训练里，每步仅 0.015 的 log-prob 漂移为什么能把 GRPO / PPO 直接训崩？怎么止血？</h3>
+<p>来源：<a href="lessons/13-posttrain-infer-mismatch-and-badcases.html">第 13 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>Importance Sampling Ratio 在轨迹上指数累积：<span class="arithmatex">\(r = \exp(\sum_{t=1}^{T} \Delta \log p_t)\)</span>。<span class="arithmatex">\(T=64\)</span> 时 <span class="arithmatex">\(\exp(64 \times 0.015) = \mathbf{2.61}\)</span>，远超 PPO clip 阈值 <code>1.20</code>，导致梯度截断失效与优势反转。</p>
+<p>止血四件套：① Rollout 关键层（Head / Norm / MoE Router）保 BF16；② 对齐 Attention 与 FP32 RoPE；③ 开启截断重要性采样（TIS）；④ 监控同权重 <code>train-infer KL</code> 告警。</p>
+</details>
+<h3 id="ie39-mse-05-mm">IE39 · 为什么动作头量化后“离线单步 MSE 仅 0.5 mm”上真机却会抓空？上线前必须怎么验？</h3>
+<p>来源：<a href="lessons/13-posttrain-infer-mismatch-and-badcases.html">第 13 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>单步定向偏置 <code>0.5 mm</code> 在 50 Hz 连续执行 20 步后会累积放大成 <strong><code>10.0 mm</code>（1 厘米）</strong>，远超精密抓取 3 mm 容差。上线前必须跑逐层 SNR 对账 + 仿真/真机闭环成功率验收（不能只看离线静态 MSE）。</p>
+</details>
+<h3 id="ie40-100">IE40 · 投机解码为什么能在数学上做到“严格 100% 无损”？加速比公式是什么？</h3>
+<p>来源：<a href="lessons/14-speculative-and-parallel-decoding.html">第 14 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>大模型 1 次并行验证 <span class="arithmatex">\(\gamma\)</span> 个草稿 Token，采用无损拒绝采样：以 <span class="arithmatex">\(\min(1, p/q)\)</span> 接受，拒绝时从残差分布 <span class="arithmatex">\(\text{norm}(\max(0, p-q))\)</span> 重采样，数学严格等价原分布。</p>
+<div class="arithmatex">\[\text{Speedup} = \frac{(1 - \alpha^{\gamma+1}) / (1 - \alpha)}{\gamma \cdot c + 1}\]</div>
+<p>当 <span class="arithmatex">\(\gamma=4, c=0.15, \alpha=75\%\)</span> 时，期望接受 <code>3.05</code> 词、耗时 <code>1.60</code> 步，无损提速 <strong><code>1.91×</code></strong>。</p>
+</details>
+<h3 id="ie41-eagle-3openvla-oft">IE41 · 投机解码（EAGLE-3）与并行解码（OpenVLA-OFT）在具身模型上怎么分工？</h3>
+<p>来源：<a href="lessons/14-speculative-and-parallel-decoding.html">第 14 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ul>
+<li><strong>投机解码</strong>：严格无损、免改主干分布，最适合 <strong>Thinking VLA 思考链短句</strong>（套路固定、接受率高）与 <strong>FAST 离散动作词</strong>；</li>
+<li><strong>并行解码（OFT）</strong>：1 次前向快 26×，但需微调且 L1 回归丢失多峰，适合路径单一的确定性桌面任务。</li>
+</ul>
+</details>
+<h3 id="ie42-batch-1-batch">IE42 · 为什么投机解码在 <code>batch = 1</code> 的机器人端侧收益最大，而在云端大 batch 收益缩水？</h3>
+<p>来源：<a href="lessons/14-speculative-and-parallel-decoding.html">第 14 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>投机解码的本质是用<strong>带宽受限期的闲置算力</strong>去并行验证草稿。<code>batch = 1</code> 时算力几乎全闲着，验证 5 个词和算 1 个词耗时几乎一样；云端大 batch 时 GPU 已接近算力受限，同时验证 5 倍 Token 会直接拉长验证步耗时，吞噬加速比。</p>
+</details>
+<h3 id="ie43">IE43 · 机器人的三层时钟架构是什么？层间为什么要用无锁环形缓冲？</h3>
+<p>来源：<a href="lessons/15-dual-system-scheduling.html">第 15 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>高层大脑 VLM（1–2 Hz）→ 低层小脑 VLA（20–50 Hz）→ 底层伺服（500–1000 Hz）。使用锁自由环形缓冲 / 双缓冲可确保快线程永远读取最新子指令或动作块，绝不因慢线程持锁而阻塞掉帧。</p>
+</details>
+<h3 id="ie44-cuda-mps">IE44 · 同卡跑高层规划 + 低层控制时，CUDA MPS 如何防止低层丢帧？它的局限是什么？</h3>
+<p>来源：<a href="lessons/15-dual-system-scheduling.html">第 15 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>通过 <code>CUDA_MPS_ACTIVE_THREAD_PERCENTAGE</code> 给低层锁死 40% SM 专属配额、限制高层 60% SM，使低层最坏延迟从被抢占的 <code>225 ms</code>（连丢 4 帧）稳定在 <code>37.5 ms</code>（&lt; 50 ms 红线）。局限是 MPS 不隔离显存带宽与 L2 Cache，彻底隔离需数据中心卡的硬件 MIG。</p>
+</details>
+<h3 id="ie45-gpu-taskset-cpu">IE45 · 为什么不仅要隔离 GPU，还要用 <code>taskset</code> 对低层推理和伺服进程做 CPU 绑核？</h3>
+<p>来源：<a href="lessons/15-dual-system-scheduling.html">第 15 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>避免操作系统调度器把低层控制线程和重度 CPU 线程（如日志、网络、高层分词）排到同一物理核上发生上下文切换与 L1/L2 Cache 颠簸，从而消灭微秒至毫秒级 p99 调度抖动。</p>
+</details>
+<h3 id="ie46">IE46 · 异步动作块引擎的视野安全铁律公式是什么？余量用来干什么？</h3>
+<p>来源：<a href="lessons/16-async-rtc-engine.html">第 16 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<div class="arithmatex">\[H \ge d + R + M, \qquad d = \lceil L \cdot f \rceil\]</div>
+<p><span class="arithmatex">\(H=50, d=8 (160\text{ ms}), R=25, M=5\)</span> 时已用 38 步，剩下 12 步（<code>240 ms</code>）作为抗 p99 尾延迟抖动的保命缓冲。</p>
+</details>
+<h3 id="ie47-rtcreal-time-chunking">IE47 · 新旧动作块交接时，线性平滑过渡与 RTC（Real-Time Chunking）有什么本质区别？</h3>
+<p>来源：<a href="lessons/16-async-rtc-engine.html">第 16 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>线性平滑是事后对新旧轨迹做加权平均（能把 12 mm 硬切降到 3 mm，但在左右绕障等多峰场景平均可能撞障）；RTC 把旧块已不可逆的前 <span class="arithmatex">\(d\)</span> 步冻住，在去噪每一步用软遮罩引导新轨迹自然生长，既平滑又保多峰。</p>
+</details>
+<h3 id="ie48-watchdog">IE48 · 异步动作执行器的看门狗（Watchdog）超时后应该怎么处理？</h3>
+<p>来源：<a href="lessons/16-async-rtc-engine.html">第 16 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>绝不能突然断电松闸（会导致机械臂重力砸落），也不能盲目重复最后一步速度指令；必须立刻交由底层伺服按最大安全减速度平滑阻尼停机并锁紧当前位姿。</p>
+</details>
+<h3 id="ie49-split-vla-edge-server">IE49 · 公有云 Split VLA、局域网 Edge Server 与全端侧小模型三条路线的核心权衡是什么？</h3>
+<p>来源：<a href="lessons/17-cloud-edge-engine.html">第 17 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>公有云均值 250 ms 但 p99 可达 900 ms 且怕断网；局域网 Edge Server（58 ms / p99 75 ms）兼顾大模型上限与低抖动；全端侧小模型（105 ms / p99 115 ms）断网零影响，是移动机器人与断网热备的必选兜底。</p>
+</details>
+<h3 id="ie50-kv-cache">IE50 · 端云协同中，传全量 KV Cache、传潜向量和传自然语言子指令各有什么优劣？</h3>
+<p>来源：<a href="lessons/17-cloud-edge-engine.html">第 17 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>KV Cache（45+ MB）无线网传不动；压缩潜向量（几 KB）省带宽但云端与端侧权重版本强耦合；自然语言子指令 + 坐标带宽近乎为 0 且彻底解耦，适合高低频双系统编排。</p>
+</details>
+<h3 id="ie51">IE51 · 生产级端云双流看门狗状态机包含哪三个状态？</h3>
+<p>来源：<a href="lessons/17-cloud-edge-engine.html">第 17 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>① 正常云边协同 ↔ ② 心跳超时（如 &gt; 300 ms）无缝降级本地 3B 兜底小模型 → ③ 本地故障或硬急停触发安全阻尼停机。</p>
+</details>
+<h3 id="ie52-wam-kv-attention-sink">IE52 · 视频世界模型（WAM）为什么必须用“滚动 KV 窗口 + Attention Sink”？</h3>
+<p>来源：<a href="lessons/18-world-model-realtime-engine.html">第 18 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>连续运行 100 秒若保留全历史视频 Token，注意力算力是 4 秒窗口的 <strong><code>625×</code></strong> 且显存爆炸。保留第 0 帧 Attention Sink（锚定初始场景防画质崩坏）+ 最近 <span class="arithmatex">\(W\)</span> 潜帧环形滚动覆写，可将算力与显存锁死在 <span class="arithmatex">\(O(1)\)</span>。</p>
+</details>
+<h3 id="ie53-wam-dit">IE53 · WAM 实时推理中，为什么经常优化完 DiT 帧率还是上不去？</h3>
+<p>来源：<a href="lessons/18-world-model-realtime-engine.html">第 18 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>3D Causal VAE 像素解码常占去单帧近四成时间（45 / 120 ms = 37.5%）。解法：空间分块并行解码（45 → 18 ms，帧率 8.3 → 10.8 FPS）、换 Tiny-VAE，或在纯真机控制部署时直接旁路关闭 VAE Decoder。</p>
+</details>
+<h3 id="ie54-wam">IE54 · 多卡边缘服务器如何进一步压低高分辨率 WAM 单帧延迟？</h3>
+<p>来源：<a href="lessons/18-world-model-realtime-engine.html">第 18 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>采用上下文/序列并行（Context Parallelism，如 Ulysses / Ring Attention），把高维时空潜块切分到多张 GPU 并行算 DiT，仅在注意力层做轻量 All-to-All 通信。</p>
+</details>
+<h3 id="ie55-9">IE55 · 9 大常用经典开源推理引擎分属哪三个生态层级？</h3>
+<p>来源：<a href="lessons/19-engine-landscape-comparison.html">第 19 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>① 服务调度层：vLLM / vLLM-Omni、SGLang；② 图编译与运行时层：TensorRT / TRT-LLM、ONNX Runtime、ExecuTorch、llama.cpp、MLX；③ 底层算子内核层：FlashInfer、DeepGEMM、Marlin、CV-CUDA。</p>
+</details>
+<h3 id="ie56-jetson-thor-arm-nvidia">IE56 · 云端集群、机载 Jetson Thor 和 ARM 非 NVIDIA 端侧分别推荐哪套开源引擎组合？</h3>
+<p>来源：<a href="lessons/19-engine-landscape-comparison.html">第 19 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>云端：<code>SGLang / vLLM-Omni + FlashInfer + DeepGEMM FP8</code>；Jetson Thor：<code>CV-CUDA + TensorRT + CUDA Graph + FP8 白名单</code>；ARM/非 NVIDIA 端侧：<code>ONNX Runtime (QNN/OpenVINO EP)</code> / <code>ExecuTorch</code> / <code>llama.cpp</code>。</p>
+</details>
+<h3 id="ie57-vllm-sglang-flashinfer-marlin-deepgemm">IE57 · 为什么 vLLM / SGLang 等服务引擎还要在底层集成 FlashInfer 和 Marlin / DeepGEMM？</h3>
+<p>来源：<a href="lessons/19-engine-landscape-comparison.html">第 19 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>上层引擎专注调度、块表与多机编排，底层专用内核库把分页注意力与寄存器内融合反量化 GEMM 优化到 PTX/Tensor Core 硬件极限，分层复用效率最高。</p>
+</details>
+<h3 id="ie58-nsys">IE58 · 真机延迟高时，为什么必须先跑 <code>nsys</code> 全链路打点而不是直接量化模型？</h3>
+<p>来源：<a href="lessons/20-profiling-and-p99-debugging.html">第 20 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>真实端到端 165 ms 延迟中，非模型系统开销（驱动旧帧缓冲 18 + CPU 预处理 10 + Python GIL/GC 22 + 多余 sync 15 = <strong>65 ms</strong>）常占近四成（39.4%），不改一比特权重清掉毛刺就能砍掉近四成延迟。</p>
+</details>
+<h3 id="ie59-snr">IE59 · 逐层 SNR 数值对账的工程红绿灯标准是什么？</h3>
+<p>来源：<a href="lessons/20-profiling-and-p99-debugging.html">第 20 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p><span class="arithmatex">\(\text{SNR} = 10\log_{10}(\|y_{\text{ref}}\|_2^2 / \|y_{\text{ref}}-y_{\text{infer}}\|_2^2)\)</span>。健康 <code>&gt; 30 dB</code>（<code>cos &gt; 0.999</code>）、告警 <code>20–30 dB</code>、精度劈叉 <code>&lt; 20 dB</code>；看曲线哪一层断崖下跌即可 1 分钟锁定罪魁祸首层。</p>
+</details>
+<h3 id="ie60-nsight-systems-nsys-nsight-compute-ncu">IE60 · <code>Nsight Systems (nsys)</code> 与 <code>Nsight Compute (ncu)</code> 的核心分工是什么？</h3>
+<p>来源：<a href="lessons/20-profiling-and-p99-debugging.html">第 20 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p><code>nsys</code> 是全身 CT（系统级时间线，抓 CPU/GIL、CUDA Stream 空泡、同步等待与 p99 毛刺）；<code>ncu</code> 是局部活检（针对单个慢 CUDA Kernel 查带宽利用率、Tensor Core 占比与寄存器溢出）。</p>
+</details>
+<h3 id="ie61-openpigr00t-2-turbo-lerobot-async">IE61 · <code>openpi</code>、GR00T 2 Turbo 和 LeRobot Async 三大工业栈的核心区别是什么？</h3>
+<p>来源：<a href="lessons/21-production-stacks-case-study.html">第 21 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p><code>openpi</code> 靠 JAX/XLA <code>jax.jit</code> 整图编译（4090 上 73 ms，代码极简）；GR00T 2 靠 TensorRT + CUDA Graph + 精选层 FP8 + 视频预取（Thor 上 720 → 124 ms，量产标杆）；LeRobot Async 靠 PyTorch + gRPC + RTC（开源生态最全、接真机最快）。</p>
+</details>
+<h3 id="ie62">IE62 · 三大工业具身推理栈在底层架构上收敛到了哪四个共同法则？</h3>
+<p>来源：<a href="lessons/21-production-stacks-case-study.html">第 21 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>① 静态图编译消除发令墙；② KV Cache / 文本特征冻结复用；③ 异步动作块 + 平滑过渡；④ 视觉/视频编码移出关键路径（后台预取）。</p>
+</details>
+<h3 id="ie63-jax-openpi-pytorch-eager-2">IE63 · 为什么 JAX 版 <code>openpi</code> 开箱就比未优化的 PyTorch Eager 快 2 倍以上？</h3>
+<p>来源：<a href="lessons/21-production-stacks-case-study.html">第 21 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>JAX 函数式纯图强迫静态形状，<code>jax.jit</code> 自动将 ViT、VLM Prefill 和 10 步 <code>lax.while_loop</code> 交给 XLA 编译器做全局算子融合与显存复用，天然绕开了 PyTorch Eager 的碎 Kernel 发令墙。</p>
+</details>
+<h3 id="ie64-1thinking-vla-2vlm-flow">IE64 · 流派 ①（纯自回归/Thinking VLA）与流派 ②（VLM + Flow 动作专家）的时间占比剖面有何本质差异？</h3>
+<p>来源：<a href="lessons/22-paradigm-diff-ar-vs-flow.html">第 22 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>流派 ① 约 85% 耗在逐词 Decode 带宽墙（优化靠投机解码 EAGLE-3 1.91×、RadixAttention、Fused W4A16 3.75×）；流派 ② 61% 吃 Prefill 算力墙、39% 吃 10 步 ODE 带宽与发令墙（优化靠 KV 冻结 6.48×、Reflow 少步 2.5×、整段 CUDA Graph）。</p>
+</details>
+<h3 id="ie65-moe-router-fp8int4">IE65 · 为什么 MoE 多模态架构的 Router 门控层绝对不能随便量化到 FP8/INT4？</h3>
+<p>来源：<a href="lessons/22-paradigm-diff-ar-vs-flow.html">第 22 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>Router 参数极小几乎不省算力，但它决定 Top-K 离散路由选择；哪怕 1e-3 的量化扰动都可能翻转门控排序，把 Token 送进完全不同的专家，引发剧烈精度崩塌与 RL 训推严重失配。</p>
+</details>
+<h3 id="ie66-flow-llm">IE66 · 对 Flow 动作专家直接套用纯 LLM 的“投机解码”为什么完全无效？</h3>
+<p>来源：<a href="lessons/22-paradigm-diff-ar-vs-flow.html">第 22 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>投机解码依赖离散词表上的自回归概率分布做拒绝采样；Flow 动作专家输出的是连续速度场并做多步 ODE 积分，加速应走 Reflow 蒸馏降步数与 TeaCache 步间缓存。</p>
+</details>
+<h3 id="ie67-wam">IE67 · 视频世界模型（WAM）与纯端侧小模型的延迟瓶颈反差有多大？</h3>
+<p>来源：<a href="lessons/23-paradigm-diff-wam-vs-edge.html">第 23 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>WAM（124 ms 级）85% 耗在重型时空 DiT 与 Causal VAE 模型本身；而纯端侧小模型（纯计算仅 6 ms）高达 <strong><code>70.6%</code></strong>（预处理 9.6 ms + 发令墙 4.8 ms）死在非模型系统开销上，清掉系统开销立刻快 <code>2.91×</code> 且零掉点！</p>
+</details>
+<h3 id="ie68-vla-jepa">IE68 · 隐空间世界模型（如 VLA-JEPA）在推理引擎上有什么独门红利？</h3>
+<p>来源：<a href="lessons/23-paradigm-diff-wam-vs-edge.html">第 23 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>世界模型只在训练期作为监督信号拉齐物理表征，推理部署时整块丢弃世界模型预测分支，实现“享受世界模型泛化力、付出 0 ms 额外推理延迟”。</p>
+</details>
+<h3 id="ie69-vllmtensorrtlerobot">IE69 · 为什么现有开源引擎（vLLM、TensorRT、LeRobot）都还不是“理想具身专用推理引擎”？</h3>
+<p>来源：<a href="lessons/23-paradigm-diff-wam-vs-edge.html">第 23 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>vLLM/SGLang 偏云端文本吞吐（缺硬实时 RTC 队列与 GPU 相机预处理）；TensorRT 偏静态单图（缺 Radix 复用与 RL 训推一致性门禁）；LeRobot 偏科研 Python 胶水（受困 GIL 与高 p99 抖动）。具身专用引擎需要把这三者优势统一到一套确定性架构里。</p>
+</details>
+<h3 id="ie70-isaac-rosgr00t-2-asrtts">IE70 · 当 Isaac ROS、GR00T 2 与 ASR/TTS 同机共存时，单卡治理的“四板斧”是什么？</h3>
+<p>来源：<a href="lessons/24-multi-service-gpu-npu-scheduling.html">第 24 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ol>
+<li><strong>Isaac ROS NITROS 同进程零拷贝</strong>：合并 CUDA Context 省数 GB 显存，节点间只传 8 字节 GPU 指针；</li>
+<li><strong>片上专用硬件卸载（零 SM 占用）</strong>：2D 检测给 DLA、去畸变缩放给 VIC、视频推流给 NVENC；</li>
+<li><strong>轻交互下放独立 CPU 核</strong>：VAD + ASR + TTS 直接跑 CPU 独立核，不碰主 GPU；</li>
+<li><strong>CUDA MPS 分级配额</strong>：锁死 P0（GR00T 2 + cuVSLAM）60% SM，压平抢占毛刺（p99 268 → 134 ms）。</li>
+</ol>
+</details>
+<h3 id="ie71-ros-2-cuda-python">IE71 · 为什么每个 ROS 2 节点单独起一个 CUDA Python 进程会造成隐性显存黑洞？</h3>
+<p>来源：<a href="lessons/24-multi-service-gpu-npu-scheduling.html">第 24 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>每个独立 CUDA 进程初始化就会占用 <code>400–800 MB</code> 驱动 Context 显存；8 个进程光 Context 就白烧 <code>5.6 GB</code>，且跨进程传图触发反复 <code>D2H → 序列化 → H2D</code> 拷贝风暴。用 NITROS Composable Node 合并进同一容器即可一并消灭。</p>
+</details>
+<h3 id="ie72-gpu-npu-gpu">IE72 · 主 GPU 不够外挂第二块 NPU / 副 GPU 时，跨芯片切分的铁律是什么？</h3>
+<p>来源：<a href="lessons/24-multi-service-gpu-npu-scheduling.html">第 24 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>按<strong>“运动控制域（主 GPU）”</strong>与<strong>“语音交互/辅助感知域（副 NPU/副板）”</strong>物理切分，绝不把同一个实时控制模型拦腰劈到两块板子上；跨芯片总线只传 <code>&lt; 1 MB/s</code> 的结构化语义结果（文本指令、6D 位姿、子任务 ID），比跨板传原始 3 路 30 fps 视频（<code>82.8 MB/s</code>）轻 9,000 倍以上。</p>
+</details>
+<h3 id="ie73-embodiedrt">IE73 · 理想具身专用推理引擎（<code>EmbodiedRT</code>）的六大核心子系统是什么？</h3>
+<p>来源：<a href="lessons/25-ideal-embodied-engine-rfc.html">第 25 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>① 零拷贝传感与训推同核预处理；② 异构三段图与 KV 冻结调度器；③ 精度治理与训推一致性门禁（SNR / RL KL）；④ 确定性硬件抽象（静态显存池）与异构算力排班（MPS + DLA + 副 NPU）；⑤ 异步 RTC 动作队列与 300 ms 断网看门狗；⑥ 无 GIL Rust/C++ 核心 + Python / ROS 2 NITROS / Zenoh 总线。</p>
+</details>
+<h3 id="ie74-parity-gate">IE74 · 为什么具身专用引擎必须把“训推一致性门禁（Parity Gate）”做成一等公民？</h3>
+<p>来源：<a href="lessons/25-ideal-embodied-engine-rfc.html">第 25 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>具身模型同时面临预处理算子劈叉、动作头量化闭环误差累积、以及 RL 后训练 Rollout/Trainer 算子失配（ratio 指数爆炸）。把逐层 SNR &gt; 30 dB 与同权重 KL &lt; 1e-3 内建成引擎自动化 CI 门禁，才能确保每次编译、量化和升级都不会把真机或 RL 闭环搞炸。</p>
+</details>
+<h3 id="ie75-embodiedrt-rustc-python">IE75 · <code>EmbodiedRT</code> 为什么采用 Rust/C++ 写核心、Python 做薄封装的双层架构？</h3>
+<p>来源：<a href="lessons/25-ideal-embodied-engine-rfc.html">第 25 章</a> · 加入 2026-12-18 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>核心运行时用 Rust/C++20 彻底消灭 Python GIL 锁竞争与周期 GC 停顿导致的几十毫秒 p99 毛刺，保证 50 Hz 硬实时确定性；外层保留极简 Python API 和权重转换器，让算法团队 1 分钟即可接入 <code>LeRobot</code>、<code>openpi</code>、<code>GR00T 2</code> 等主流模型。</p>
+</details>
+<hr />
+<h2 id="_4">已掌握</h2>
+<p>（暂无）</p>
+</main>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script>
+</body></html>

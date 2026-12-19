@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>具身智能与多模态推理引擎 · 讲义目录 · 具身智能与多模态推理引擎</title>
+<meta name="description" content="具身智能与多模态推理引擎 · 讲义目录 · 《具身智能与多模态推理引擎》：从具身 VLA 的三段异构子图（ViT 视觉编码 + VLM 前缀 + 扩散/Flow 动作专家）讲起，走过计算图 IR 与算子融合、CUDA Stream / CUDA Graph、PagedAttention / RadixAttention、多路相机 GPU 预处理、视觉 Token 剪枝与 EPD 分离、KV">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/index.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="具身智能与多模态推理引擎 · 讲义目录 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="具身智能与多模态推理引擎 · 讲义目录 · 《具身智能与多模态推理引擎》：从具身 VLA 的三段异构子图（ViT 视觉编码 + VLM 前缀 + 扩散/Flow 动作专家）讲起，走过计算图 IR 与算子融合、CUDA Stream / CUDA Graph、PagedAttention / RadixAttention、多路相机 GPU 预处理、视觉 Token 剪枝与 EPD 分离、KV">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/index.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="具身智能与多模态推理引擎 · 讲义目录 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="具身智能与多模态推理引擎 · 讲义目录 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="具身智能与多模态推理引擎 · 讲义目录 · 《具身智能与多模态推理引擎》：从具身 VLA 的三段异构子图（ViT 视觉编码 + VLM 前缀 + 扩散/Flow 动作专家）讲起，走过计算图 IR 与算子融合、CUDA Stream / CUDA Graph、PagedAttention / RadixAttention、多路相机 GPU 预处理、视觉 Token 剪枝与 EPD 分离、KV">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"具身智能与多模态推理引擎 · 讲义目录"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>具身智能与多模态推理引擎 · 讲义目录</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html" class="cur">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="_1">具身智能与多模态推理引擎 · 讲义目录</h1>
+<blockquote>
+<p>全书 25 章正文全部写完 · 25 个动画（GIF + 可交互页面）· 50 张静态图 · 75 张复习卡片 · 覆盖 VLM 视觉编码 + LLM 引擎核心 + 扩散/Flow 动作头加速 + 算子精度优化与后训练/推理算子对齐 + 实时异步流水线 + 经典开源引擎、四大流派差异、多服务异构（GPU+NPU/DLA）调度与理想具身专用推理引擎蓝图</p>
+</blockquote>
+<h2 id="_2">这本书讲什么</h2>
+<p>纯文本 LLM 的推理引擎（vLLM、SGLang）追求的是<strong>多请求高吞吐</strong>；但把多模态大模型装进机器人（VLA / WAM）时，一次推理要穿过<strong>三段完全不同性格的计算图</strong>：高分辨率多路相机的 ViT 视觉编码、带长前缀的 VLM 骨干，以及反复迭代 10 步的扩散 / Flow Matching 动作头——而且必须卡在严格的 p99 控制节拍里准时交卷。</p>
+<p>本书从"为什么 PyTorch Eager 跑不动具身多模态模型"讲起，先拆透<strong>编译图优化、CUDA Graph 与 LLM 引擎核心</strong>（PagedAttention / RadixAttention），再逐段攻克<strong>视觉 Token 压缩与 EPD 分离</strong>、<strong>KV 冻结与动作头加速</strong>、<strong>高低频双系统调度、RTC 异步流水线与端云协同</strong>，最后通过 <strong>Nsight 剖析、openpi / GR00T 2 工业栈解剖</strong>，落脚到<strong>从零手写一个可运行的 Mini VLA 推理引擎</strong>。</p>
+<ul>
+<li><strong>适合谁</strong>：了解 Transformer 基本结构（Q / K / V、Attention）与 VLA 大致概念的读者；编译器 IR、CUDA Graph、PagedAttention、Flow Matching、实时调度都在用到的那一章现场讲清，或直接链接到仓库对应的基础书。</li>
+<li><strong>读完能做什么</strong>：
+  1. 拿到任意多模态 / VLA / WAM 模型，能拆出三段延迟瓶颈并设计出对应的推理引擎架构；
+  2. 能读懂并改造 <code>nano-vllm</code>、<code>mini-sglang</code>、TensorRT、<code>openpi</code>、<code>lerobot</code> 的推理与调度代码；
+  3. 能独立完成从模型导出、图融合、CUDA Graph、混合精度量化、异步 RTC 调度到 Nsight 剖析上车的全链路落地（对应里程碑 IE-M0–IE-M9、IE-G1–IE-G3）。</li>
+<li><strong>怎么读</strong>：按章顺序读。每章先看讲解、架构图和交互动画，再自己做练习，最后用复习卡片（<code>IE01</code> 起）隔几天考自己。</li>
+</ul>
+<h2 id="_3">讲解的特点</h2>
+<ul>
+<li><strong>一次一小步</strong>：每个概念按「白话类比 → 公式（每个符号说清楚怎么读）→ 小数字亲手算一遍」讲。</li>
+<li><strong>关键机制都有图、数据图表和动画</strong>：异构子图、EPD 分离、KV 冻结、双系统调度画静态架构图；延迟瀑布与 Roofline 用数据图表；CUDA Graph、PagedAttention、视觉剪枝、RTC 异步流水线做成可交互动画（▶ 播放、→ 单步、↺ 从头，带参数滑块）。</li>
+<li><strong>关键环节配真实场景代码</strong>：直接对照 TensorRT、vLLM、SGLang、<code>openpi</code>、<code>lerobot</code> 的真实 API 与核心代码片段。</li>
+<li><strong>书间互引，不重复造轮子</strong>：基础账链回《从约束推导 AI Infra》，板卡预算链回《机器人端侧推理》，模型结构链回《VLA 从零到 π0》与《从零读懂扩散模型》。</li>
+<li><strong>术语不设门槛</strong>：缩写第一次出现就给英文全称并逐词解释，全书缩写见 <a href="../lessons/appendix-glossary.html">缩写与术语表</a>。</li>
+<li><strong>每章都有代码对照</strong>：<code>solutions/chapter-code/</code> 一章一个本机可跑的 Python 模块 + pytest 测试 + notebook；只算讲过的例子，不提前给练习答案。</li>
+<li><strong>每章收尾有口诀</strong>：全部口诀汇总在本页末尾。</li>
+</ul>
+<h2 id="_4">示例动画</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="具身智能与多模态推理引擎 · 讲义目录 · heterogeneous graph" src="../animations/01-heterogeneous-graph.gif" /></td>
+<td><img alt="具身智能与多模态推理引擎 · 讲义目录 · graph fusion" src="../animations/02-graph-fusion.gif" /></td>
+<td><img alt="具身智能与多模态推理引擎 · 讲义目录 · cuda graph" src="../animations/03-cuda-graph.gif" /></td>
+</tr>
+<tr>
+<td><strong>第 1 章 三段异构子图</strong>：ViT/VLM 吃算力，10 步动作卡带宽。<a href="../lessons/01-why-multimodal-engine.html">讲义</a> · <a href="../animations/01-heterogeneous-graph.html">▶ 交互</a></td>
+<td><strong>第 2 章 算子融合</strong>：7 次 HBM 往返砍成 3 次，省 57%。<a href="../lessons/02-graph-ir-and-fusion.html">讲义</a> · <a href="../animations/02-graph-fusion.html">▶ 交互</a></td>
+<td><strong>第 3 章 CUDA Graph</strong>：400 次发令合成 1 次，快 2.95×。<a href="../lessons/03-runtime-cuda-graph.html">讲义</a> · <a href="../animations/03-cuda-graph.html">▶ 交互</a></td>
+</tr>
+<tr>
+<td><img alt="具身智能与多模态推理引擎 · 讲义目录 · paged radix kv" src="../animations/04-paged-radix-kv.gif" /></td>
+<td><img alt="具身智能与多模态推理引擎 · 讲义目录 · vision token pruning" src="../animations/06-vision-token-pruning.gif" /></td>
+<td><img alt="具身智能与多模态推理引擎 · 讲义目录 · epd disaggregation" src="../animations/08-epd-disaggregation.gif" /></td>
+</tr>
+<tr>
+<td><strong>第 4 章 Paged &amp; Radix</strong>：碎片降到 1.5%，前缀省 75%。<a href="../lessons/04-llm-engine-core.html">讲义</a> · <a href="../animations/04-paged-radix-kv.html">▶ 交互</a></td>
+<td><strong>第 6 章 视觉 Token 剪枝</strong>：留一半视觉，注意力暴降到 27%。<a href="../lessons/06-vision-token-pruning.html">讲义</a> · <a href="../animations/06-vision-token-pruning.html">▶ 交互</a></td>
+<td><strong>第 8 章 EPD 分离</strong>：3.15 MB 嵌入解耦，消除解码抖动。<a href="../lessons/08-epd-disaggregation.html">讲义</a> · <a href="../animations/08-epd-disaggregation.html">▶ 交互</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="_5">其他入口</h2>
+<ul>
+<li>复习卡片：<a href="../review.html">../review.md</a>（编号 <code>IE</code> 开头；对 AI 说"复习"开始考）</li>
+<li>缩写与术语表：<a href="../lessons/appendix-glossary.html">appendix-glossary.md</a></li>
+<li>材料来源与复用索引：../../materials/SOURCES.md</li>
+<li>学习计划与动手里程碑：../study-plan.md（IE-M0–IE-M9、IE-G1–IE-G3）</li>
+<li>动画索引：<a href="../animations/index.html">../animations/README.md</a></li>
+<li>关联前置书：</li>
+<li><a href="https://wikieden.github.io/robot-edge-inference/lessons/index.html">《AI Infra 扩展 · 机器人端侧推理》</a>（板卡选型、带宽下限与端云预算）</li>
+<li><a href="https://wikieden.github.io/ai-infra-from-constraints/lessons/index.html">《从约束推导 AI Infra》</a>（数据中心推理优化与分布式推理基础）</li>
+<li><a href="https://wikieden.github.io/vla-from-scratch/lessons/index.html">《VLA 从零到 π0》</a>（VLA 架构、π0、OFT、RTC）</li>
+<li><a href="https://wikieden.github.io/diffusion-from-scratch/lessons/index.html">《从零读懂扩散模型》</a>（DDIM、DPM-Solver、Flow Matching）</li>
+</ul>
+<h2 id="_6">全流程总览</h2>
+<pre><code>输入：多路相机图像 + 语言指令 + 机器人本体状态
+   │
+① 引擎底座：异构子图画像 → 计算图 IR 与算子融合 → CUDA Graph 零开销       第 1–3 章
+   │         LLM 引擎核心（PagedAttention / Continuous Batching / Radix）   第 4 章
+   │
+② 视觉与多模态：GPU 预处理 + ViT 编码 → Token 剪枝与跨帧缓存               第 5–6 章
+   │             多模态 Prefix Cache → Encoder-Prefill-Decode（EPD）分离   第 7–8 章
+   │
+③ 动作头与精度：四类动作头画像 → VLM KV 冻结 + 动作专家联合注意力          第 9–10 章
+   │             扩散/Flow 少步与特征缓存 → 算子精度优化与混合精度量化内核   第 11–12 章
+   │             后训练↔推理算子对齐与精度 Badcase 诊所 → 投机/并行解码      第 13–14 章
+   │
+④ 实时与端云：高低频双系统调度 + GPU 隔离 → 异步流水线与 RTC 平滑衔接      第 15–16 章
+   │           端云双流协同与断网回滚 → 视频世界模型（WAM）实时引擎        第 17–18 章
+   ▼
+⑤ 开源、流派、异构排班与终极蓝图：开源引擎 → 剖析与工业栈 → 四大流派 → 多服务异构调度 → 理想引擎 RFC 第 19–25 章
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th>章节</th>
+<th>做什么</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一 · 引擎底座</td>
+<td>第 1–4 章</td>
+<td>拆解异构图、编译融合、CUDA Graph 与 LLM 核心调度</td>
+<td>看懂引擎如何把"模型权重"变成"确定性低延迟的执行流"</td>
+</tr>
+<tr>
+<td>二 · 视觉多模态</td>
+<td>第 5–8 章</td>
+<td>解决多路相机预处理、视觉 Token 爆炸与多模态 Prefill</td>
+<td>多模态推理 50%+ 的首帧开销卡在视觉编码与前缀填充</td>
+</tr>
+<tr>
+<td>三 · 动作头与精度</td>
+<td>第 9–14 章</td>
+<td>攻克 KV 冻结、Flow 加速、算子级精度优化、后训练↔推理算子对齐与 Badcase 诊所</td>
+<td>具身模型独有的计算范式，以及量化/RL 后训练落到推理引擎时最致命的数值精度坑</td>
+</tr>
+<tr>
+<td>四 · 实时与端云</td>
+<td>第 15–18 章</td>
+<td>异步调度、RTC、双系统隔离、端云双流与 WAM 流式推理</td>
+<td>平均快没用，控制闭环要求 p99 不掉帧、断网能安全兜底</td>
+</tr>
+<tr>
+<td>五 · 开源、流派、异构排班与蓝图</td>
+<td>第 19–25 章</td>
+<td>经典开源引擎、Nsight 排障、工业栈拆解、四大流派优化差异、多服务 GPU+NPU/DLA 调度与理想具身专用引擎 RFC 蓝图</td>
+<td>从“单模型优化”跃迁到“全车异构算力统筹与开源具身引擎架构自研”</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_7">目录（规划大纲 · 待确认）</h2>
+<h3 id="_8">第一部分 · 推理引擎底座：从模型图到可执行引擎</h3>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>一句话精要</th>
+<th>动画</th>
+<th>卡片</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../lessons/01-why-multimodal-engine.html">01</a></td>
+<td>为什么具身与多模态需要专门的推理引擎</td>
+<td>三段异构子图（ViT + VLM + Action Expert）；吞吐优先 vs 确定性 p99 延迟；GR00T 2 五步提速 5.8×</td>
+<td><a href="../animations/01-heterogeneous-graph.html">▶</a></td>
+<td>IE01–IE03</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/02-graph-ir-and-fusion.html">02</a></td>
+<td>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / <code>torch.compile</code></td>
+<td>算子融合省 57.1% HBM 搬运；常量折叠与布局统一；静态分桶补零换零重编</td>
+<td><a href="../animations/02-graph-fusion.html">▶</a></td>
+<td>IE04–IE06</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/03-runtime-cuda-graph.html">03</a></td>
+<td>运行时零开销：CUDA Stream、CUDA Graph 与显存池</td>
+<td>400 碎核整图重放 4.80 → 1.625 ms（2.95×）；多流重叠藏拷贝；静态显存池杀毛刺</td>
+<td><a href="../animations/03-cuda-graph.html">▶</a></td>
+<td>IE07–IE09</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/04-llm-engine-core.html">04</a></td>
+<td>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</td>
+<td>分页块表把碎片从 74.6% 压到 1.5%；迭代调度消气泡；Radix 前缀树省 75% Prefill</td>
+<td><a href="../animations/04-paged-radix-kv.html">▶</a></td>
+<td>IE10–IE12</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">第二部分 · 视觉与多模态编码加速</h3>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>一句话精要</th>
+<th>动画</th>
+<th>卡片</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../lessons/05-vision-encoder-pipeline.html">05</a></td>
+<td>多路相机预处理与 ViT 视觉编码引擎</td>
+<td>Pinned H2D + GPU 融合核把 3 路预处理从 9.60 压到 0.63 ms（15.2×）；Batch=3 过 ViT 与后台预取</td>
+<td><a href="../animations/05-vision-pipeline.html">▶</a></td>
+<td>IE13–IE15</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/06-vision-token-pruning.html">06</a></td>
+<td>视觉 Token 压缩、剪枝与跨帧缓存</td>
+<td>留 50% 视觉 Token 注意力暴降到 27%；FastV 免重训；VLA-Cache 跨帧复用 70% 静止桌面</td>
+<td><a href="../animations/06-vision-token-pruning.html">▶</a></td>
+<td>IE16–IE18</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/07-multimodal-prefill-cache.html">07</a></td>
+<td>多模态前缀融合与 VLM Prefill 优化</td>
+<td>Projector + Scatter 共享分页 KV；静态在前动态在后白赚 47.1% 命中；多模态内容哈希防碰撞</td>
+<td><a href="../animations/07-prefix-cache-order.html">▶</a></td>
+<td>IE19–IE21</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/08-epd-disaggregation.html">08</a></td>
+<td>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</td>
+<td>独立 E 节点消抢占；ViT Embedding 仅 3.15 MB 比 KV Cache 轻 14.6×；按耗时比 1:5.7 配卡</td>
+<td><a href="../animations/08-epd-disaggregation.html">▶</a></td>
+<td>IE22–IE24</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_10">第三部分 · 动作头、算子精度优化与后训练对齐</h3>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>一句话精要</th>
+<th>动画</th>
+<th>卡片</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../lessons/09-action-head-profiles.html">09</a></td>
+<td>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</td>
+<td>OpenVLA 24.5 s vs FAST 1.05 s vs OFT 70 ms vs π0 Flow 动作专家 30 ms（高频又多峰）</td>
+<td><a href="../animations/09-action-head-profiles.html">▶</a></td>
+<td>IE25–IE27</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/10-kv-freeze-action-expert.html">10</a></td>
+<td>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</td>
+<td>块状因果遮罩允许冻结 VLM KV，10 步仅读 0.74 ms，整机 510 → 78.74 ms（6.48×）</td>
+<td><a href="../animations/10-kv-freeze-action-expert.html">▶</a></td>
+<td>IE28–IE30</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/11-diffusion-flow-acceleration.html">11</a></td>
+<td>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</td>
+<td>Reflow 4 步 + TeaCache 步间缓存 + 整段 CUDA Graph，33.84 → 9.63 ms（3.51×）</td>
+<td><a href="../animations/11-ode-acceleration.html">▶</a></td>
+<td>IE31–IE33</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/12-operator-precision-and-quant-kernels.html">12</a></td>
+<td>算子精度优化与混合精度量化内核</td>
+<td>Naive INT8 反慢 2.5×；Marlin/FP8 融合核快 2–3.75×；FP32 累加保护与 SmoothQuant 治异常值</td>
+<td><a href="../animations/12-quant-kernels.html">▶</a></td>
+<td>IE34–IE36</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/13-posttrain-infer-mismatch-and-badcases.html">13</a></td>
+<td>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</td>
+<td>后训练↔推理算子 1:1 映射；Δlogp=0.015 64 步炸成 ratio=2.61；六大精度 Badcase 排查 SOP</td>
+<td><a href="../animations/13-train-infer-mismatch.html">▶</a></td>
+<td>IE37–IE39</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/14-speculative-and-parallel-decoding.html">14</a></td>
+<td>投机解码与并行解码在具身模型上的实操</td>
+<td>草稿猜 4 词大模一次验货，α=75% 严格无损提速 1.91×；对比 OFT 并行解码分工</td>
+<td><a href="../animations/14-speculative-decoding.html">▶</a></td>
+<td>IE40–IE42</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_11">第四部分 · 实时流水线、异步调度与端云协同引擎</h3>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>一句话精要</th>
+<th>动画</th>
+<th>卡片</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../lessons/15-dual-system-scheduling.html">15</a></td>
+<td>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</td>
+<td>三层时钟无锁环缓；CUDA MPS 划 40% SM 压平抢占（225 → 37.5 ms 零丢帧）</td>
+<td><a href="../animations/15-dual-system-mps.html">▶</a></td>
+<td>IE43–IE45</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/16-async-rtc-engine.html">16</a></td>
+<td>异步推理与动作块平滑衔接：RTC 与流水线引擎</td>
+<td><span class="arithmatex">\(H(50) \ge d(8)+R(25)+M(5)\)</span> 留 240 ms 余量；RTC/平滑将 12 mm 阶跃降 75%；看门狗兜底</td>
+<td><a href="../animations/16-async-rtc-pipeline.html">▶</a></td>
+<td>IE46–IE48</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/17-cloud-edge-engine.html">17</a></td>
+<td>端云协同推理架构：云端大脑 + 本地小脑与双流通信</td>
+<td>公云 p99 900 ms vs 局域网 Edge 75 ms vs 本地 115 ms；300 ms 断网看门狗状态机</td>
+<td><a href="../animations/17-cloud-edge-dual-stream.html">▶</a></td>
+<td>IE49–IE51</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/18-world-model-realtime-engine.html">18</a></td>
+<td>视频世界模型与 WAM 的实时推理引擎</td>
+<td>滚动 KV+Sink 防 625× 算力爆炸；Causal VAE 占 37.5%，分块并行 8.3 → 10.8 FPS</td>
+<td><a href="../animations/18-wam-realtime.html">▶</a></td>
+<td>IE52–IE54</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_12">第五部分 · 开源生态、模型流派差异、剖析与理想具身推理引擎设计</h3>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>一句话精要</th>
+<th>动画</th>
+<th>卡片</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../lessons/19-engine-landscape-comparison.html">19</a></td>
+<td>常用经典开源推理引擎全景与源码对照</td>
+<td>9 大经典开源引擎与内核库三层生态位；云端/Thor/ARM 黄金选型组合拳</td>
+<td><a href="../animations/19-oss-engines.html">▶</a></td>
+<td>IE55–IE57</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/20-profiling-and-p99-debugging.html">20</a></td>
+<td>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</td>
+<td>Nsight 抓出 39.4% 非模型毛刺（165 → 100 ms）；逐层 SNR 曲线 1 分钟锁劈叉层</td>
+<td><a href="../animations/20-profiling-snr.html">▶</a></td>
+<td>IE58–IE60</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/21-production-stacks-case-study.html">21</a></td>
+<td>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</td>
+<td>XLA 整图 73 ms vs TRT+FP8+预取 124 ms vs gRPC+RTC 95 ms；收敛四大共同法则</td>
+<td><a href="../animations/21-prod-stacks.html">▶</a></td>
+<td>IE61–IE63</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/22-paradigm-diff-ar-vs-flow.html">22</a></td>
+<td>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</td>
+<td>85% Decode 带宽 vs 61% Prefill+39% ODE；同一招优化加速比天差地别；MoE 路由守高精</td>
+<td><a href="../animations/22-ar-vs-flow.html">▶</a></td>
+<td>IE64–IE66</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/23-paradigm-diff-wam-vs-edge.html">23</a></td>
+<td>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</td>
+<td>WAM 85% 重模型 vs 端侧小模型 70.6% 系统开销；四大流派一页决策矩阵</td>
+<td><a href="../animations/23-wam-vs-edge.html">▶</a></td>
+<td>IE67–IE69</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/24-multi-service-gpu-npu-scheduling.html">24</a></td>
+<td>多服务共存与异构算力（GPU + NPU/DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</td>
+<td>NITROS 零拷贝省 14 GB；DLA/VIC/CPU 卸载腾 SM；MPS 保 P0 压 p99 (268→134 ms)；外挂 NPU 跨板只传结构化语义</td>
+<td><a href="../animations/24-multi-service-gpu-npu.html">▶</a></td>
+<td>IE70–IE72</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/25-ideal-embodied-engine-rfc.html">25</a></td>
+<td>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</td>
+<td>融合全书六大子系统，给出可立项开源的 <code>EmbodiedRT</code> 完整架构规格、6 个月路线图 + 本机可跑 Mini 原型与训推一致性门禁</td>
+<td><a href="../animations/25-embodiedrt-blueprint.html">▶</a></td>
+<td>IE73–IE75</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_13">口诀汇总</h2>
+<p><strong>第 1 章 · 为什么具身与多模态需要专门的推理引擎</strong></p>
+<blockquote>
+<p>视觉前缀吃算力，十步动作卡带宽；<br />
+云端攒批拼吞吐，车上孤单守尾延；<br />
+复算先砍图融合，整图重放降精简；<br />
+先用事件量三段，五层引擎逐个填。</p>
+</blockquote>
+<p><strong>第 2 章 · 计算图 IR 与图优化</strong></p>
+<blockquote>
+<p>动态脚本冻结图，常量折叠删废路；<br />
+算子融合留片上，七次访存砍成三；<br />
+变长输入怕重编，静态分桶补零换；<br />
+引擎认卡不认人，目标真机现场编。</p>
+</blockquote>
+<p><strong>第 3 章 · 运行时零开销</strong></p>
+<blockquote>
+<p>核小卡快发令慢，工头喊迟机空转；<br />
+整图录制一令发，固定形状地址拴；<br />
+多流异步锁页搬，拷贝藏进计算间；<br />
+显存池化零分配，尾延毛刺彻底删。</p>
+</blockquote>
+<p><strong>第 4 章 · LLM 引擎核心解剖</strong></p>
+<blockquote>
+<p>连续预留碎片多，分页块表按需拨；<br />
+迭代调度随时插，分块预填不卡壳；<br />
+公共前缀挂基树，链式哈希免重算；<br />
+显存吞吐双翻倍，具身多轮照样赚。</p>
+</blockquote>
+<p><strong>第 5 章 · 多路相机预处理与 ViT 视觉编码引擎</strong></p>
+<blockquote>
+<p>三路原图先锁页，字节直传省四倍；<br />
+缩放归一进核融，莫让 CPU 拖后腿；<br />
+多镜合批一次过，权重只读不返工；<br />
+历史画面后台预，关键路径瞬时轻。</p>
+</blockquote>
+<p><strong>第 6 章 · 视觉 Token 压缩、剪枝与跨帧缓存</strong></p>
+<blockquote>
+<p>视觉占去九成六，白墙桌面全冗余；<br />
+保留一半总长减，注意平方砍七成；<br />
+浅层挑核留前景，相邻两帧比余弦；<br />
+静止复用运动算，定时全刷防漂偏。</p>
+</blockquote>
+<p><strong>第 7 章 · 多模态前缀融合与 VLM Prefill 优化</strong></p>
+<blockquote>
+<p>视觉投影对齐维，占位散射入主干；<br />
+因果遮罩连坐强，动图在前全白算；<br />
+指令先验排前头，实时画面放尾端；<br />
+图像指纹进块键，不改权重省一半。</p>
+</blockquote>
+<p><strong>第 8 章 · 多模态特征解耦（EPD 分离）</strong></p>
+<blockquote>
+<p>视编解码挤一卡，算力抢占尾延炸；<br />
+拆出编码独立跑，三兆嵌入随便发；<br />
+比起缓存轻十四，网络门槛降到家；<br />
+按时配比各自扩，多机吞吐稳如山。</p>
+</blockquote>
+<p><strong>第 9 章 · 四类动作头的推理画像</strong></p>
+<blockquote>
+<p>逐词念完三百五，七十亿重拖成龟；<br />
+频域压缩快廿倍，距离实时还差微；<br />
+并行回归一次吐，单峰均值易撞墙；<br />
+轻装专家走十步，高频多峰全拿下。</p>
+</blockquote>
+<p><strong>第 10 章 · 联合注意力与 KV Cache 冻结</strong></p>
+<blockquote>
+<p>块状因果画楚河，大脑不偷看动作；<br />
+前缀只算第一遍，键值原地锁显存；<br />
+动作专家跑十轮，十四兆读不到毫；<br />
+静态尾插零拷贝，整机提速六倍高。</p>
+</blockquote>
+<p><strong>第 11 章 · 扩散 / Flow 动作头加速</strong></p>
+<blockquote>
+<p>轨迹拉直十变四，六成读权当场省；<br />
+中间步稳特征留，缓存跳过免重算；<br />
+整段循环全展开，一图录制无发令；<br />
+步数虽少莫硬砍，闭环平滑先过关。</p>
+</blockquote>
+<p><strong>第 12 章 · 算子精度优化与混合精度量化内核</strong></p>
+<blockquote>
+<p>先解后算写显存，朴素八位反变慢；<br />
+寄存器里边解算，四位八位真翻番；<br />
+归一软最守三二，大数相加防爆栈；<br />
+异常迁徙分块缩，真机校准列白单。</p>
+</blockquote>
+<p><strong>第 13 章 · 后训练与推理的算子对应关系 &amp; 精度 Badcase 诊所</strong></p>
+<blockquote>
+<p>浮点加法不结合，分块融合差毫厘；<br />
+同权概率微漂移，长轨指数炸比值；<br />
+路由输出保十六，归约旋转守三二；<br />
+逐层信噪先对账，闭环验收防炸机。</p>
+</blockquote>
+<p><strong>第 14 章 · 投机解码与并行解码在具身模型上的实操</strong></p>
+<blockquote>
+<p>单批读权算力闲，小模先猜大模验；<br />
+概率达标直接收，残差重抽严无损；<br />
+思考短句套路稳，草稿命中翻两番；<br />
+并行虽快丢多峰，按需挑核不盲选。</p>
+</blockquote>
+<p><strong>第 15 章 · 高低频双系统调度</strong></p>
+<blockquote>
+<p>三层时钟各司职，慢想快动伺服守；<br />
+无锁环缓传新令，绝不阻塞等上游；<br />
+同卡双模防抢占，配额锁死低层流；<br />
+算力核心全绑死，尾延毛刺无处留。</p>
+</blockquote>
+<p><strong>第 16 章 · 异步推理与 RTC 平滑衔接</strong></p>
+<blockquote>
+<p>同步等完必僵死，异步提前把单下；<br />
+到货先砍过期步，视野余量抗尾差；<br />
+硬切接缝必抽搐，软遮平滑自然搭；<br />
+看门狗盯超时线，断粮之前稳刹车。</p>
+</blockquote>
+<p><strong>第 17 章 · 端云协同推理架构</strong></p>
+<blockquote>
+<p>公云均值看似快，尾延断网最致命；<br />
+局域边缘五十八，低抖高智两头赢；<br />
+视频硬编控流轻，莫让丢包堵队头；<br />
+三百毫秒无心跳，本地小模无缝兜。</p>
+</blockquote>
+<p><strong>第 18 章 · 视频世界模型与 WAM 实时推理</strong></p>
+<blockquote>
+<p>时空潜帧数千计，全史缓存必爆机；<br />
+锚帧常驻环窗滚，长程算力恒为一；<br />
+莫只紧盯扩散块，解码卷积占四成；<br />
+分块并行提帧率，真机只动可直扔。</p>
+</blockquote>
+<p><strong>第 19 章 · 常用经典开源推理引擎全景</strong></p>
+<blockquote>
+<p>云端并发选双雄，分页前缀各称王；<br />
+机载闭环认特软，融合整图最稳当；<br />
+跨端异构看欧软，轻装嵌入走执炬；<br />
+底层算子三剑客，按卡拼装最最强。</p>
+</blockquote>
+<p><strong>第 20 章 · 端到端性能剖析与排障</strong></p>
+<blockquote>
+<p>莫急动手改权重，全链打点先拍片；<br />
+驱动锁页清毛刺，三成延迟瞬间减；<br />
+精度劈叉莫盲猜，逐层信噪画折线；<br />
+三十健康二十警，断崖层号一眼见。</p>
+</blockquote>
+<p><strong>第 21 章 · 真实工业栈解剖</strong></p>
+<blockquote>
+<p>派零编译靠艾拉，七十三毫极简雅；<br />
+格鲁特软加预取，雷神百二工业霸；<br />
+乐机异步生态广，接入真机快如马；<br />
+三家殊途归同道，融合冻结异步搭。</p>
+</blockquote>
+<p><strong>第 22 章 · 模型流派差异（一）：自回归 vs Flow</strong></p>
+<blockquote>
+<p>自回归死磕逐词带，投机四位最对症；<br />
+流式专家重两头，冻结拉直录整帧；<br />
+混专路由守高精，动作积分莫乱降；<br />
+先看流派再下药，照搬清单必翻车。</p>
+</blockquote>
+<p><strong>第 23 章 · 模型流派差异（二）：WAM vs 端侧小模型</strong></p>
+<blockquote>
+<p>世界模型重时空，滚动解码两手抓；<br />
+端侧小模算得快，七成死在预处理；<br />
+隐空潜界训时帮，上车直扔零代价；<br />
+四派矩阵铭于心，终章蓝图造引擎。</p>
+</blockquote>
+<p><strong>第 24 章 · 多服务共存与异构算力（GPU + NPU/DLA）调度规划</strong></p>
+<blockquote>
+<p>多进程挤显存爆，零拷容器先合并；<br />
+缩放硬编卸专用，常规检测丢片核；<br />
+语音识别下放走，莫与控制抢算力；<br />
+外挂副卡分域跑，跨板只传结构意。</p>
+</blockquote>
+<p><strong>第 25 章 · 终章：理想具身专用推理引擎架构设计</strong></p>
+<blockquote>
+<p>零拷同核先预处理，三段冻结录整图；<br />
+精度白单加门禁，训推一致不糊涂；<br />
+异步软遮看门狗，异构分域压尾延；<br />
+廿五章汇一引擎，具身落地启新篇。</p>
+</blockquote>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_2">这本书讲什么</a><a href="#_3">讲解的特点</a><a href="#_4">示例动画</a><a href="#_5">其他入口</a><a href="#_6">全流程总览</a><a href="#_7">目录（规划大纲 · 待确认）</a><a href="#_13">口诀汇总</a></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>

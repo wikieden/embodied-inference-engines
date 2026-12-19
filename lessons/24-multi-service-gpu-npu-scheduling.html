@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/T…</title>
+<meta name="description" content="一台真机上同时跑着 NVIDIA Isaac ROS（cuVSLAM / ESS 深度 / nvblox 建图 / FoundationPose）、GR00T 2 Turbo 动作控制，再加上 ASR（语音识别）、TTS（语音合成）、本地对话 VLM——全都吃 GPU 时怎么排班才不抢卡掉帧？">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/24-multi-service-gpu-npu-scheduling.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="一台真机上同时跑着 NVIDIA Isaac ROS（cuVSLAM / ESS 深度 / nvblox 建图 / FoundationPose）、GR00T 2 Turbo 动作控制，再加上 ASR（语音识别）、TTS（语音合成）、本地对话 VLM——全都吃 GPU 时怎么排班才不抢卡掉帧？">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/24-multi-service-gpu-npu-scheduling.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="一台真机上同时跑着 NVIDIA Isaac ROS（cuVSLAM / ESS 深度 / nvblox 建图 / FoundationPose）、GR00T 2 Turbo 动作控制，再加上 ASR（语音识别）、TTS（语音合成）、本地对话 VLM——全都吃 GPU 时怎么排班才不抢卡掉帧？">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wikieden.github.io/embodied-inference-engines/lessons/24-multi-service-gpu-npu-scheduling.html#article","headline":"第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡","url":"https://wikieden.github.io/embodied-inference-engines/lessons/24-multi-service-gpu-npu-scheduling.html","description":"一台真机上同时跑着 NVIDIA Isaac ROS（cuVSLAM / ESS 深度 / nvblox 建图 / FoundationPose）、GR00T 2 Turbo 动作控制，再加上 ASR（语音识别）、TTS（语音合成）、本地对话 VLM——全都吃 GPU 时怎么排班才不抢卡掉帧？","inLanguage":"zh-CN","image":"https://wikieden.github.io/embodied-inference-engines/og.png","dateModified":"2026-12-18","author":{"@id":"https://wikieden.github.io/#person"},"publisher":{"@id":"https://wikieden.github.io/#person"},"isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"mainEntityOfPage":"https://wikieden.github.io/embodied-inference-engines/lessons/24-multi-service-gpu-npu-scheduling.html"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html" class="cur"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="24-gpu-npu-dla-isaac-rosgr00t-2-asrtts">第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</h1><div class="run"><a class="btn" href="../animations/24-multi-service-gpu-npu.html">▶ 打开本章可交互动画</a><a class="btn" href="https://colab.research.google.com/github/wikieden/embodied-inference-engines/blob/main/code/notebooks/ch24_multi_service_gpu_npu.ipynb" target="_blank" rel="noopener">在 Colab 运行本章代码</a><a class="btn" href="../code/notebooks/ch24_multi_service_gpu_npu.ipynb" download>下载 notebook</a><details><summary>本地运行</summary><pre><code>git clone https://github.com/wikieden/embodied-inference-engines
+cd embodied-inference-engines/code/notebooks
+pip install jupyterlab torch numpy
+jupyter lab ch24_multi_service_gpu_npu.ipynb</code></pre><p>也可以下载后直接用 VS Code 打开 .ipynb 运行。需要 GPU 的章节在 Colab 里选「代码执行程序 → 更改运行时类型 → GPU」。</p></details></div>
+<blockquote>
+<p>本章回答：一台真机上同时跑着 <strong>NVIDIA Isaac ROS</strong>（cuVSLAM / ESS 深度 / nvblox 建图 / FoundationPose）、<strong>GR00T 2 Turbo</strong> 动作控制，再加上 <strong>ASR（语音识别）、TTS（语音合成）、本地对话 VLM</strong>——全都吃 GPU 时怎么排班才不抢卡掉帧？主 GPU 显存/算力不够，引入片上 <strong>DLA / VIC</strong> 或外挂<strong>第二块 NPU / 副 GPU</strong> 时，典型切分与优化策略怎么定？<br />
+讲解日期：2026-12-18 · 上一章：<a href="../lessons/23-paradigm-diff-wam-vs-edge.html">第 23 章 不同模型流派的推理优化差异（二）</a> · 下一章：<a href="../lessons/25-ideal-embodied-engine-rfc.html">第 25 章 终章：理想具身专用推理引擎架构设计</a><br />
+对应原文：<code>gr00t2/materials/text/gr00t2-whitepaper.txt</code> §4.6.1；NVIDIA Isaac ROS NITROS / Type Adaptation 与 Jetson DLA / MPS 官方架构规范；关联基础见 <a href="../lessons/15-dual-system-scheduling.html">第 15 章 高低频双系统调度</a> 与 <a href="https://wikieden.github.io/robot-edge-inference/lessons/02-edge-chips.html">《AI Infra 扩展 · 机器人端侧推理》第 2 章</a><br />
+本章缩写：NITROS = NVIDIA Isaac Transport for ROS（ROS 2 GPU 零拷贝传输框架）；cuVSLAM = CUDA Visual SLAM（GPU 加速视觉同步定位与建图）；nvblox = NVIDIA 3D Voxel Reconstruction（GPU 3D 占据栅格建图）；DLA = Deep Learning Accelerator（Jetson 片上独立深度学习 NPU）；VIC = Video Image Compositor（Jetson 片上图像缩放/去畸变硬件引擎）；NVENC / NVDEC = NVIDIA Hardware Video Encoder / Decoder（硬编解码器）；ASR = Automatic Speech Recognition（自动语音识别）；TTS = Text-to-Speech（语音合成）；VAD = Voice Activity Detection（语音端点检测）。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
+</blockquote>
+<h2 id="_1">讲解</h2>
+<h3 id="python-2026-12-18">第一步：整机多服务显存与抢占总账——为什么不能“每个服务起一个 Python 进程”？（2026-12-18）</h3>
+<p><strong>类比：8 个厨师各自开一个灶台、各占一张大案板，结果 128 平米的大厨房转不开身，主厨（GR00T 2）炒菜时总被洗菜工撞肘子。</strong></p>
+<p>在真实人形/移动操作机器人（如 Jetson Thor 128 GB 或 AGX Orin 64 GB）上，往往同时常驻 <strong>4 类吃算力的服务</strong>：
+1. <strong>Isaac ROS 感知与定位（30–60 Hz）</strong>：cuVSLAM 视觉定位、ESS 双目深度、nvblox 3D 建图、6D 物体位姿估计；
+2. <strong>核心策略控制（10–50 Hz）</strong>：GR00T 2 Turbo（TensorRT + FP8 + KV Cache + CUDA Graph）；
+3. <strong>人机语音交互（事件触发）</strong>：VAD 唤醒 + ASR（Whisper / Riva）+ TTS（Kokoro / VITS）；
+4. <strong>本地语言与场景理解（0.5–2 Hz）</strong>：3B–7B 对话/任务理解 VLM。</p>
+<p>如果直接用默认方式各起一个独立 ROS 2 Python 进程（共 8 个 CUDA 进程），立刻爆发两大灾难：
+- <strong>隐性 CUDA Context 显存黑洞</strong>：每个独立 CUDA 进程初始化就会白白吃掉 <strong><code>0.7 GB</code></strong> 的驱动上下文显存！8 个进程光 Context 就烧掉 <code>5.6 GB</code>，加上 OS 底噪 <code>3.9 GB</code>（合计 <code>9.5 GB</code>）、Isaac ROS <code>10.0 GB</code>、GR00T 2 <code>18.0 GB</code>、语音与 VLM <code>12.0 GB</code>，主 GPU 一上来就吃掉 <strong><code>49.5 GB</code></strong>（放在 64 GB Orin 上直接逼近 OOM 红线！）；
+- <strong>无隔离抢卡导致 p99 炸裂</strong>：一旦用户喊了一句语音指令，ASR + VLM 同时唤醒抢占 SM 和 HBM 带宽，GR00T 2 Turbo 的 p99 尾延迟直接从 <code>124 ms</code> 飙升到 <strong><code>268 ms</code></strong>（击穿 <code>160 ms</code> 闭环红线，机械臂肉眼可见抽搐停顿！）。</p>
+<p><img alt="Jetson Thor 多服务共存显存账与 GR00T 2 p99 延迟对比" src="../figures/24-jetson-resource-budget.png" />
+<em>图 24-1 · 左：通过 NITROS 同进程零拷贝 + 语音卸载，主 GPU 内存从 49.5 GB 压到 35.5 GB（省出 14.0 GB 余量）；右：叠加 DLA 卸载与 MPS 隔离后，GR00T 2 p99 从 268 ms 压回 134 ms 安全线内。</em></p>
+<hr />
+<h3 id="isaac-ros-gr00t-2-2026-12-18">第二步：单卡多服务调度与优化四板斧（Isaac ROS + GR00T 2 黄金法则）（2026-12-18）</h3>
+<p>在加硬件之前，先把单块 Jetson 的潜力榨干，按优先级打这四板斧：</p>
+<h4 id="1-nvidia-isaac-ros-nitros-ros-2-context">1. 同进程零拷贝：NVIDIA Isaac ROS NITROS（干掉 ROS 2 拷贝风暴 + Context 黑洞）</h4>
+<p>传统 ROS 2 节点之间传一张相机图要经历 <code>GPU → CPU (D2H) → 序列化 → DDS 拷贝 → 反序列化 → CPU → GPU (H2D)</code>。
+开启 <strong>Isaac ROS NITROS（Composable Node 同进程容器）</strong> 后，相机驱动、去畸变、ESS 深度、nvblox、乃至 GR00T 2 视觉输入全部跑在<strong>同一个进程容器里，节点间只传一个 8 字节的 GPU 显存指针（CUDA IPC / Negotiated Tensor）</strong>！不仅消灭全部跨节点拷贝，还把多个 CUDA Context 合而为一，立省 <code>5.5 GB</code> Context 显存 + <code>2.5 GB</code> 中间缓冲！</p>
+<h4 id="2-gpu-sm">2. 片上专用硬件引擎卸载（零占用 GPU SM！）</h4>
+<p>Jetson SoC 上除了 GPU Tensor Core，还白送了一堆<strong>完全不占 GPU SM 的独立硬件加速器</strong>，不用白不用：
+- <strong>DLA ×2（Deep Learning Accelerator，片上独立 NPU）</strong>：把 2D 人体检测、防撞安全框、手势识别、轻量分割编译到 DLA（<code>trtexec --useDLACore=0 --allowGPUFallback</code>）上跑，<strong>1 毫秒 GPU SM 都不抢！</strong>
+- <strong>VIC（Video Image Compositor）</strong>：把多路相机的去畸变、缩放、色彩空间转换全交给 VIC 硬件引擎；
+- <strong>NVENC / NVDEC</strong>：把遥操回传/录包视频的 H.265 编码全交给独立硬编引擎。</p>
+<h4 id="3-cpu-gpu">3. 轻交互服务下放 CPU 独立核（绝不碰主 GPU！）</h4>
+<p>像 <strong>VAD + Whisper-small / SenseVoice（INT8 ONNX/OpenVINO）</strong> 和轻量 <strong>TTS（Kokoro / Piper / MeloTTS）</strong>，在 Jetson 的 12–14 核 ARM CPU 上用 2–4 个绑死核跑实时率（RTF）已经远小于 0.3，<strong>根本不需要放进主 GPU 去和 GR00T 2 抢显存和带宽！</strong></p>
+<h4 id="4-cuda-mps-p0">4. 四级优先级 + CUDA MPS 算力隔离（保底 P0 硬实时）</h4>
+<p>对必须留在主 GPU 的服务按实时性分级，配合第 15 章的 CUDA MPS + CUDA Stream Priority：
+- <strong>P0 硬实时（60% SM 锁死 + 最高 Stream 优先级）</strong>：GR00T 2 Turbo 动作推理 + Isaac ROS cuVSLAM 定位；
+- <strong>P1 软实时（25% SM）</strong>：Isaac ROS nvblox 3D 建图 + 关键物体 6D Pose；
+- <strong>P2 弹性后台（≤ 15% SM，仅事件触发或机械臂空闲期唤醒）</strong>：本地高层对话 VLM。</p>
+<hr />
+<h3 id="gpu-npu-gpu-2026-12-18">第三步：主 GPU 不够时——引入第二块 NPU / 副 GPU 的异构多芯片架构（2026-12-18）</h3>
+<p>当业务继续膨胀（例如既要跑 GR00T 2 全身控制，又要本地跑 7B 多模态对话 + 复杂 3D 语义分割 + 多路高清流），单块主卡算力/显存彻底触顶，就需要引入<strong>第二块 NPU 或副 GPU</strong>。典型工业拓扑有两种：</p>
+<ol>
+<li><strong>拓扑 A：主 GPU（Jetson Thor/Orin）+ 副 NPU / 轻量副板（M.2 Hailo-8/10、RK3588、或 Orin Nano 副板）</strong>
+   - <strong>分工原则（物理隔离“交互/辅助感知”与“运动控制”）</strong>：<ul>
+<li><strong>主 GPU</strong>：100% 专供 <strong>GR00T 2 + Isaac ROS 核心建图定位</strong>（硬实时控制域）；</li>
+<li><strong>副 NPU / 副板</strong>：承接 <strong>ASR + TTS + 声纹/人脸唤醒 + 辅助 2D/3D 语义感知</strong>（交互与慢思考域）。</li>
+</ul>
+</li>
+<li><strong>拓扑 B：双 GPU（双 Thor / 机载 Orin + 边缘 5090）</strong>
+   - <strong>主卡</strong>：核心高频控制（GR00T 2 + cuVSLAM）；
+   - <strong>副卡</strong>：高层 7B–32B VLM 规划器（ER）+ 重度 FoundationPose / 3D 场景图 + 全套语音对话。</li>
+</ol>
+<p><strong>异构双芯片的绝对铁律——跨板通信带宽剪刀差</strong>：
+- 如果蠢到在两块芯片之间跨 PCIe / 以太网传 3 路 30 fps 原始 RGB 视频，带宽高达 <code>30 × 2.76 = 82.8 MB/s</code>，立刻把总线和 CPU 软中断打爆；
+- <strong>正确切分点</strong>：每块芯片就近接自己的传感器或只接收硬编码低码率流，<strong>跨芯片（PCIe / 10GbE / Zenoh）只传极轻的结构化语义结果</strong>（ASR 文本指令、6D 物体位姿矩阵、压缩占据栅格、子任务 ID），总带宽 <strong><code>&lt; 0.01 MB/s</code>（比传原图轻 9,000 倍以上！）</strong>。</p>
+<p><img alt="具身异构多芯片算力排班拓扑图" src="../figures/24-heterogeneous-topology.png" />
+<em>图 24-2 · 完整异构算力排班：主 GPU 用 MPS 死守 GR00T 2 与 Isaac ROS 核心；片上 DLA/VIC 零 SM 占用消化常规视觉；副 NPU/CPU 独立承接 ASR/TTS 与对话理解，跨板只传 &lt;1 MB/s 的结构化语义。</em></p>
+<p><strong>场景代码</strong>（Jetson 上把 2D 检测模型编译卸载到片上 DLA 独立 NPU，实现 0% 主 GPU SM 占用）：</p>
+<pre><code class="language-bash"># 将 2D 安全避障检测模型（如 RT-DETR / YOLO）编译到片上 DLA Core 0（INT8），不占主 GPU！
+trtexec --onnx=person_safety_det.onnx \
+  --saveEngine=person_det_dla0_int8.engine \
+  --int8 --useDLACore=0 --allowGPUFallback \
+  --memPoolSize=workspace:512MiB
+</code></pre>
+<p><strong>一句话</strong>：多服务同机共存的终极策略是“<strong>先 NITROS 合并省显存、再 DLA/CPU 卸载腾 SM、再 MPS 锁死 P0 保尾延、最后外挂 NPU/副 GPU 做物理域隔离且跨板只传结构化语义</strong>”。</p>
+<hr />
+<h3 id="268-ms-134-ms-14-gb">动画演示：多服务抢卡治理（268 ms → 134 ms，省 14 GB）</h3>
+<p><img alt="多服务共存与异构算力调度" src="../animations/24-multi-service-gpu-npu.gif" /></p>
+<p>可交互版：<a href="../animations/24-multi-service-gpu-npu.html">animations/24-multi-service-gpu-npu.html</a>（拖动<strong>非核心服务卸载比例 0%–100%</strong>，实时看主 GPU 显存与 GR00T 2 p99 延迟变化）</p>
+<hr />
+<h2 id="_2">练习与作答记录</h2>
+<p><strong>题 1</strong>（第一步 · Context 显存账）：一台 64 GB 的 Jetson AGX Orin 上，工程师把 6 个小感知节点分别写成 6 个独立 Python ROS 2 进程，每个 CUDA Context 吃掉 0.7 GB。仅合并进同一个 Isaac ROS NITROS 容器（共用 1 个 Context），光 Context 就能白省下多少 GB 统一内存？还额外消灭了什么耗时？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 2</strong>（第二步 · 排班决策）：你的机器人同时需要跑 <code>GR00T 2 Turbo</code>、<code>Isaac ROS cuVSLAM</code>、<code>2D 行人闯入急停检测</code>、<code>Whisper-small ASR</code> 和 <code>H.265 遥操视频推流</code>。请把这 5 个任务分别分配到 <code>{主 GPU P0, 片上 DLA, 片上 NVENC, 独立 CPU 核}</code>，并说明理由。</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 3</strong>（第三步 · 外挂 NPU 切分点）：主 GPU 满载后你加装了一块 M.2 副 NPU（算力 40 TOPS INT8，PCIe Gen3 x4）。下面两种分工方案哪种正确，为什么？
+- 方案 A：把 GR00T 2 的前半段 ViT 放副 NPU，后半段 DiT 放主 GPU，每帧跨 PCIe 传几 MB 特征；
+- 方案 B：把 ASR/TTS + 辅助物体语义检测全放副 NPU（只传文字和 6D Pose 回来），主 GPU 完整保留 GR00T 2 + cuVSLAM。</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<hr />
+<h2 id="_3">口诀</h2>
+<blockquote>
+<p>多进程挤显存爆，零拷容器先合并；<br />
+缩放硬编卸专用，常规检测丢片核；<br />
+语音识别下放走，莫与控制抢算力；<br />
+外挂副卡分域跑，跨板只传结构意。</p>
+</blockquote>
+<hr />
+<h2 id="_4">本章复习卡片</h2>
+<p><a href="../review.html">IE70</a>、<a href="../review.html">IE71</a>、<a href="../review.html">IE72</a></p>
+<hr />
+<h2 id="_5">附录 · 延伸阅读</h2>
+<h3 id="_6">推荐阅读</h3>
+<table>
+<thead>
+<tr>
+<th>读什么</th>
+<th>读哪里</th>
+<th>读它为了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>★ 第 15 章 · 高低频双系统调度</td>
+<td><a href="../lessons/15-dual-system-scheduling.html">15-dual-system-scheduling.md</a></td>
+<td>配合本章落实 CUDA MPS 配额与 CPU 绑核命令</td>
+</tr>
+<tr>
+<td>机器人端侧推理 · 第 2 章 端侧芯片</td>
+<td><code>ai-infra-edge/notes/lessons/02-edge-chips.md</code></td>
+<td>核对 Jetson 统一内存与多硬件加速器规格</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<blockquote>
+<p>代码在 <code>inference-engines/solutions/chapter-code/ch24_multi_service_gpu_npu.py</code>，测试在 <code>tests/test_ch24.py</code>，notebook 在 <code>notebooks/ch24_multi_service_gpu_npu.ipynb</code>。</p>
+<p><code>bash  
+cd inference-engines/solutions/chapter-code  
+uv run python ch24_multi_service_gpu_npu.py  
+uv run pytest tests/test_ch24.py</code></p>
+</blockquote><nav class="pager"><a href="23-paradigm-diff-wam-vs-edge.html">← 第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="25-ideal-embodied-engine-rfc.html">第 25 章 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型） →</a></nav>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:24-multi-service-gpu-npu-scheduling">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>

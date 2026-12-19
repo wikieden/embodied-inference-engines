@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</title>
+<meta name="description" content="在算力光谱的另外两端——超重型的视频世界模型 WAM（GR00T 2 / Cosmos / Self Forcing） 和极轻型的纯端侧小模型 / 隐空间策略（SmolVLA / Gemini On-Device / ACT / VLA-JEPA）——为什么一个 85% 耗在重型时空计算与 VAE…">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/23-paradigm-diff-wam-vs-edge.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="在算力光谱的另外两端——超重型的视频世界模型 WAM（GR00T 2 / Cosmos / Self Forcing） 和极轻型的纯端侧小模型 / 隐空间策略（SmolVLA / Gemini On-Device / ACT / VLA-JEPA）——为什么一个 85% 耗在重型时空计算与 VAE…">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/23-paradigm-diff-wam-vs-edge.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="在算力光谱的另外两端——超重型的视频世界模型 WAM（GR00T 2 / Cosmos / Self Forcing） 和极轻型的纯端侧小模型 / 隐空间策略（SmolVLA / Gemini On-Device / ACT / VLA-JEPA）——为什么一个 85% 耗在重型时空计算与 VAE…">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wikieden.github.io/embodied-inference-engines/lessons/23-paradigm-diff-wam-vs-edge.html#article","headline":"第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略","url":"https://wikieden.github.io/embodied-inference-engines/lessons/23-paradigm-diff-wam-vs-edge.html","description":"在算力光谱的另外两端——超重型的视频世界模型 WAM（GR00T 2 / Cosmos / Self Forcing） 和极轻型的纯端侧小模型 / 隐空间策略（SmolVLA / Gemini On-Device / ACT / VLA-JEPA）——为什么一个 85% 耗在重型时空计算与 VAE…","inLanguage":"zh-CN","image":"https://wikieden.github.io/embodied-inference-engines/og.png","dateModified":"2026-12-18","author":{"@id":"https://wikieden.github.io/#person"},"publisher":{"@id":"https://wikieden.github.io/#person"},"isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"mainEntityOfPage":"https://wikieden.github.io/embodied-inference-engines/lessons/23-paradigm-diff-wam-vs-edge.html"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html" class="cur"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="23-wam-vs">第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</h1><div class="run"><a class="btn" href="../animations/23-wam-vs-edge.html">▶ 打开本章可交互动画</a><a class="btn" href="https://colab.research.google.com/github/wikieden/embodied-inference-engines/blob/main/code/notebooks/ch23_paradigm_diff_wam_vs_edge.ipynb" target="_blank" rel="noopener">在 Colab 运行本章代码</a><a class="btn" href="../code/notebooks/ch23_paradigm_diff_wam_vs_edge.ipynb" download>下载 notebook</a><details><summary>本地运行</summary><pre><code>git clone https://github.com/wikieden/embodied-inference-engines
+cd embodied-inference-engines/code/notebooks
+pip install jupyterlab torch numpy
+jupyter lab ch23_paradigm_diff_wam_vs_edge.ipynb</code></pre><p>也可以下载后直接用 VS Code 打开 .ipynb 运行。需要 GPU 的章节在 Colab 里选「代码执行程序 → 更改运行时类型 → GPU」。</p></details></div>
+<blockquote>
+<p>本章回答：在算力光谱的另外两端——超重型的<strong>视频世界模型 WAM（GR00T 2 / Cosmos / Self Forcing）</strong> 和极轻型的<strong>纯端侧小模型 / 隐空间策略（SmolVLA / Gemini On-Device / ACT / VLA-JEPA）</strong>——为什么一个 85% 耗在重型时空计算与 VAE，另一个竟然 70.6% 死在预处理与发令墙？把四大流派合在一张决策矩阵里，我们离“终极具身专用推理引擎”还差什么？<br />
+讲解日期：2026-12-18 · 上一章：<a href="../lessons/22-paradigm-diff-ar-vs-flow.html">第 22 章 不同模型流派的推理优化差异（一）</a> · 下一章：<a href="../lessons/24-multi-service-gpu-npu-scheduling.html">第 24 章 多服务共存与异构算力（GPU + NPU/DLA）调度规划</a><br />
+对应原文：全书第 1、3、5、18、19、22 章综合对照；<code>vla-deep-dive/notes/lessons/20-latent-world-model.md</code>（VLA-JEPA 推理期零世界模型开销）<br />
+本章缩写：JEPA = Joint Embedding Predictive Architecture（联合 / 嵌入 / 预测 / 架构，潜空间世界模型）；WAM = World Action Model（世界 / 动作 / 模型）。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
+</blockquote>
+<h2 id="_1">讲解</h2>
+<h3 id="85-vs-706-2026-12-18">第一步：算力光谱的两极反差——85% 重模型 vs 70.6% 系统毛刺！（2026-12-18）</h3>
+<p><strong>类比：重载货运火车（WAM）拼的是发动机马力；百米短跑运动员（端侧小模型）拼的是起跑反应时间！</strong></p>
+<p>看一组极其震撼的端到端延迟剖面对比：
+- <strong>流派 ③ · 视频世界模型 WAM（GR00T 2 / Self Forcing，124 ms 级）</strong>：
+  - 高达 <strong>85%</strong> 的耗时全部压在<strong>超长时空 DiT 算力墙、滚动 KV 显存墙与 Causal VAE 解码</strong>上；
+  - 核心打法：视频编码后台预取 + 滚动 KV 窗口（防 625× 算力爆炸）+ 时空稀疏/步间缓存 + VAE 空间分块并行（或真机控制直接旁路丢弃 VAE Decoder）+ 多卡上下文并行（CP）。
+- <strong>流派 ④ · 纯端侧小模型 / 经典与隐空间策略（SmolVLA、Gemini On-Device、ACT、Diffusion Policy、VLA-JEPA）</strong>：
+  - 模型本身极小（100M–1B），GPU 纯计算只要 <strong><code>6.0 ms</code></strong>！
+  - 可一旦直接用默认 Python 跑上车：CPU <code>PIL</code> 预处理花 <strong><code>9.6 ms</code></strong> + Eager 发令墙花 <strong><code>4.8 ms</code></strong> → 总耗时 <strong><code>20.4 ms</code></strong>！<strong>非模型系统开销竟然高达 <code>14.4 / 20.4 = 70.6%</code>！</strong>
+  - 这时候跑去折腾 4-bit 量化最多把 6 ms 压到 4 ms（收益微乎其微还掉点）；但只要按第 3、5 章把预处理搬进 GPU + 整图录 CUDA Graph（把系统开销压到 <code>1.0 ms</code>），端到端直接从 <code>20.4 ms</code> 压到 <strong><code>7.0 ms</code>（快 <span class="arithmatex">\(2.91\times\)</span> 且零掉点！）</strong>。
+  - <strong>隐空间世界模型（如 VLA-JEPA）的独门红利</strong>：训练期用世界模型当老师监督表征，<strong>推理期直接整块删掉世界模型分支</strong>，享受世界模型的泛化力却付 0 ms 推理代价！</p>
+<p><img alt="WAM vs 端侧小模型延迟占比极端反差" src="../figures/23-wam-vs-edge-breakdown.png" />
+<em>图 23-1 · WAM 85% 耗在重型模型本身；端侧小模型 70.6% 却死在 CPU 预处理与发令墙——优化之前不看流派剖面，全做无用功！</em></p>
+<hr />
+<h3 id="2026-12-18">第二步：四大模型流派推理优化一页终极决策矩阵（2026-12-18）</h3>
+<p>把全书 23 章浓缩进这一张终极对照表——今后拿到任何一篇新论文或新开源模型，30 秒对号入座：</p>
+<table>
+<thead>
+<tr>
+<th>优化技术</th>
+<th>① 自回归 / Thinking</th>
+<th>② Flow 动作专家</th>
+<th>③ 视频 WAM</th>
+<th>④ 端侧小模型 / JEPA</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Paged / Radix KV</strong></td>
+<td><strong>★ 核心</strong>（多轮复用）</td>
+<td>重要（静态指令复用）</td>
+<td>重要（滚动 KV 窗口）</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>投机解码 EAGLE-3</strong></td>
+<td><strong>★ 核心</strong>（1.91× 无损）</td>
+<td>—（不适用）</td>
+<td>—（不适用）</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>KV 冻结 + Reflow 少步</strong></td>
+<td>可选</td>
+<td><strong>★ 核心</strong>（6.48× + 2.5×）</td>
+<td>重要（视频步复用）</td>
+<td>可选（DP 适用）</td>
+</tr>
+<tr>
+<td><strong>时空稀疏 + VAE 并行/旁路</strong></td>
+<td>—</td>
+<td>—</td>
+<td><strong>★ 核心</strong>（防 625× 爆显存）</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>GPU 预处理 + CUDA Graph</strong></td>
+<td>可选</td>
+<td><strong>★ 核心</strong>（动作头整段 Graph）</td>
+<td>重要</td>
+<td><strong>★ 核心</strong>（砍掉 70% 开销！）</td>
+</tr>
+<tr>
+<td><strong>FP8/W4 + 训推一致门禁</strong></td>
+<td><strong>★ 核心</strong>（防 RL 训崩）</td>
+<td><strong>★ 核心</strong>（动作头保 BF16）</td>
+<td><strong>★ 核心</strong>（观测校准 FP8）</td>
+<td>重要（防预处理劈叉）</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="四大模型流派推理优化一页决策矩阵" src="../figures/23-four-paradigms-matrix.png" />
+<em>图 23-2 · 四大模型流派推理优化优先级热力图（★ 核心必做）。</em></p>
+<hr />
+<h3 id="24-2026-12-18">第三步：为什么现有引擎都缺一块拼图？（引出终章第 24 章）（2026-12-18）</h3>
+<p>看完这 23 章，一个行业空白已经清晰地浮出水面：
+- <code>vLLM / SGLang</code> 为<strong>流派 ① 云端文本吞吐</strong>而生，缺少硬实时异步动作队列、GPU 相机融合预处理与动作专家整段 CUDA Graph；
+- <code>TensorRT</code> 为<strong>静态单图编译</strong>而生，缺少多轮 Radix Prefix Cache、动态异步 RTC 与 RL 训推一致性门禁；
+- <code>LeRobot</code> 为<strong>科研快迭代</strong>而生，困在 Python GIL、未融合预处理与高 p99 抖动里。</p>
+<p><strong>下一章（第 24 章 终章）</strong>，我们就把这 23 章的所有核心思想融为一炉，直接设计一套<strong>可立项开源的理想具身专用推理引擎架构蓝图（RFC）+ 本机可跑 Mini 原型</strong>！</p>
+<p><strong>一句话</strong>：WAM 拼时空稀疏与 VAE 旁路，端侧小模型拼预处理与零发令墙；手握四大流派决策矩阵，你就具备了架构下一代具身专用推理引擎的全局视野。</p>
+<hr />
+<h3 id="wam-vs">动画演示：WAM vs 端侧小模型的极端延迟剖面反差</h3>
+<p><img alt="流派对比（二）：WAM vs 端侧小模型" src="../animations/23-wam-vs-edge.gif" /></p>
+<p>可交互版：<a href="../animations/23-wam-vs-edge.html">animations/23-wam-vs-edge.html</a>（拖动<strong>端侧小模型纯计算耗时 2–20 ms</strong>，观察系统开销占比如何主导总延迟）</p>
+<hr />
+<h2 id="_2">练习与作答记录</h2>
+<p><strong>题 1</strong>（第一步 · 反直觉优化）：对于一个纯 GPU 计算仅 <code>6.0 ms</code> 的端侧小模型（如 ACT / SmolVLA），如果新手花两周时间把它量化成 INT4 降到了 <code>4.0 ms</code>，却没动 CPU 预处理（9.6 ms）和发令墙（4.8 ms），整体端到端只从 <code>20.4 ms</code> 降到了 <code>18.4 ms</code>（仅快 9.8%）。用第 1 章的阿姆达尔定律（Amdahl's Law）解释为什么这叫“优化错了对象”？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 2</strong>（第二步 · 决策矩阵应用）：假设明天发布了一个新开源模型：它是“2B Qwen-VL 主干 + 300M 扩散动作头 + 推理期丢弃的潜空间 JEPA 辅助头”，要部署到 Jetson Thor 跑 50 Hz 抓取。对照图 23-2，列出你按优先级排序的前 4 项推理优化动作。</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 3</strong>（开放设计题，衔接第 24 章）：如果要由你牵头开源一个<strong>具身专用推理引擎</strong>（补齐 vLLM、TensorRT 和 LeRobot 之间的空白），你认为它最不可替代的 <strong>3 个核心特性</strong> 是什么？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<hr />
+<h2 id="_3">口诀</h2>
+<blockquote>
+<p>世界模型重时空，滚动解码两手抓；<br />
+端侧小模算得快，七成死在预处理；<br />
+隐空潜界训时帮，上车直扔零代价；<br />
+四派矩阵铭于心，终章蓝图造引擎。</p>
+</blockquote>
+<hr />
+<h2 id="_4">本章复习卡片</h2>
+<p><a href="../review.html">IE67</a>、<a href="../review.html">IE68</a>、<a href="../review.html">IE69</a></p>
+<hr />
+<h2 id="_5">附录 · 延伸阅读</h2>
+<h3 id="_6">推荐阅读</h3>
+<table>
+<thead>
+<tr>
+<th>读什么</th>
+<th>读哪里</th>
+<th>读它为了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>★ VLA 从零到 π0 · 第 20 章 潜空间世界模型</td>
+<td><code>vla-deep-dive/notes/lessons/20-latent-world-model.md</code></td>
+<td>理解 VLA-JEPA 如何在推理期享受世界模型红利却零推理开销</td>
+</tr>
+<tr>
+<td>终章预告 · 第 24 章</td>
+<td><code>inference-engines/notes/lessons/README.md</code></td>
+<td>准备将全书 23 章收束成理想具身专用推理引擎 RFC 蓝图</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<blockquote>
+<p>代码在 <code>inference-engines/solutions/chapter-code/ch23_paradigm_diff_wam_vs_edge.py</code>，测试在 <code>tests/test_ch15_23.py</code>，notebook 在 <code>notebooks/ch23_paradigm_diff_wam_vs_edge.ipynb</code>。</p>
+</blockquote><nav class="pager"><a href="22-paradigm-diff-ar-vs-flow.html">← 第 22 章 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="24-multi-service-gpu-npu-scheduling.html">第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡 →</a></nav>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:23-paradigm-diff-wam-vs-edge">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>
