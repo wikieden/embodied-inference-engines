@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 · 具身智能与多模态推理引擎</title>
+<meta name="description" content="同一个模型权重，为什么在 RL 后训练（GRPO / PPO）里 Trainer（FSDP BF16）和 Rollout（vLLM / SGLang FP8）算出的概率居然不一样，甚至直接把 RL 训崩？QAT 伪量化算子怎么和 TensorRT 真量化算子严格对齐？">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/13-posttrain-infer-mismatch-and-badcases.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="同一个模型权重，为什么在 RL 后训练（GRPO / PPO）里 Trainer（FSDP BF16）和 Rollout（vLLM / SGLang FP8）算出的概率居然不一样，甚至直接把 RL 训崩？QAT 伪量化算子怎么和 TensorRT 真量化算子严格对齐？">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/13-posttrain-infer-mismatch-and-badcases.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="同一个模型权重，为什么在 RL 后训练（GRPO / PPO）里 Trainer（FSDP BF16）和 Rollout（vLLM / SGLang FP8）算出的概率居然不一样，甚至直接把 RL 训崩？QAT 伪量化算子怎么和 TensorRT 真量化算子严格对齐？">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wikieden.github.io/embodied-inference-engines/lessons/13-posttrain-infer-mismatch-and-badcases.html#article","headline":"第 13 章 · 后训练与推理的算子对应关系 & 算子精度 Badcase 诊所","url":"https://wikieden.github.io/embodied-inference-engines/lessons/13-posttrain-infer-mismatch-and-badcases.html","description":"同一个模型权重，为什么在 RL 后训练（GRPO / PPO）里 Trainer（FSDP BF16）和 Rollout（vLLM / SGLang FP8）算出的概率居然不一样，甚至直接把 RL 训崩？QAT 伪量化算子怎么和 TensorRT 真量化算子严格对齐？","inLanguage":"zh-CN","image":"https://wikieden.github.io/embodied-inference-engines/og.png","dateModified":"2026-12-18","author":{"@id":"https://wikieden.github.io/#person"},"publisher":{"@id":"https://wikieden.github.io/#person"},"isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"mainEntityOfPage":"https://wikieden.github.io/embodied-inference-engines/lessons/13-posttrain-infer-mismatch-and-badcases.html"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"第 13 章 · 后训练与推理的算子对应关系 & 算子精度 Badcase 诊所"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html" class="cur"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="13-badcase">第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</h1><div class="run"><a class="btn" href="../animations/13-train-infer-mismatch.html">▶ 打开本章可交互动画</a><a class="btn" href="https://colab.research.google.com/github/wikieden/embodied-inference-engines/blob/main/code/notebooks/ch13_posttrain_infer_mismatch_and_badcases.ipynb" target="_blank" rel="noopener">在 Colab 运行本章代码</a><a class="btn" href="../code/notebooks/ch13_posttrain_infer_mismatch_and_badcases.ipynb" download>下载 notebook</a><details><summary>本地运行</summary><pre><code>git clone https://github.com/wikieden/embodied-inference-engines
+cd embodied-inference-engines/code/notebooks
+pip install jupyterlab torch numpy
+jupyter lab ch13_posttrain_infer_mismatch_and_badcases.ipynb</code></pre><p>也可以下载后直接用 VS Code 打开 .ipynb 运行。需要 GPU 的章节在 Colab 里选「代码执行程序 → 更改运行时类型 → GPU」。</p></details></div>
+<blockquote>
+<p>本章回答：同一个模型权重，为什么在 RL 后训练（GRPO / PPO）里 Trainer（FSDP BF16）和 Rollout（vLLM / SGLang FP8）算出的概率居然不一样，甚至直接把 RL 训崩？QAT 伪量化算子怎么和 TensorRT 真量化算子严格对齐？线上最致命的六大算子精度 Badcase 该怎么一眼认出并根治？<br />
+讲解日期：2026-12-18 · 上一章：<a href="../lessons/12-operator-precision-and-quant-kernels.html">第 12 章 算子精度优化与混合精度量化内核</a> · 下一章：<a href="../lessons/14-speculative-and-parallel-decoding.html">第 14 章 投机解码与并行解码在具身模型上的实操</a><br />
+对应原文：<code>vla-deep-dive/notes/lessons/17-online-rl.md</code>（GRPO 在线后训练）；<code>cs336-spring2025/</code> a5 alignment；<code>gr00t2/materials/text/gr00t2-whitepaper.txt</code> §4.6.1 L1460–L1462（数值比对不足以保证闭环成功）<br />
+本章缩写：RL = Reinforcement Learning（强化 / 学习）；GRPO = Group Relative Policy Optimization（组内 / 相对 / 策略 / 优化）；PPO = Proximal Policy Optimization（近端 / 策略 / 优化）；FSDP = Fully Sharded Data Parallel（全分片 / 数据 / 并行）；QAT = Quantization-Aware Training（量化 / 感知 / 训练）；STE = Straight-Through Estimator（直通 / 梯度 / 估计器）；TIS = Truncated Importance Sampling（截断 / 重要性 / 采样）；SNR = Signal-to-Noise Ratio（信噪比）；KL = Kullback-Leibler Divergence（KL 散度）。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
+</blockquote>
+<h2 id="_1">讲解</h2>
+<h3 id="11-2026-12-18">第一步：后训练阶段算子 ↔ 推理引擎算子的 1:1 映射与鸿沟（2026-12-18）</h3>
+<p><strong>类比：驾校教练车（训练算子）和比赛改装车（推理算子）虽然挂着同一个车标，刹车脚感和转向比却完全不同。</strong></p>
+<p>很多算法工程师默认“只要数学公式一样、权重文件一样，训练引擎和推理引擎算出来的结果就一模一样”。<strong>这是大模型与具身工程里最昂贵的误解！</strong> 把后训练（SFT / RL / QAT）与推理引擎的底层算子逐一拉出来对账：</p>
+<table>
+<thead>
+<tr>
+<th>算子模块</th>
+<th>后训练阶段实现（Trainer）</th>
+<th>推理引擎实现（Inference）</th>
+<th>为什么数值会劈叉（根源）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Attention</strong></td>
+<td>连续显存 <code>SDPA / FlashAttention-2</code>（大 Batch）</td>
+<td><code>PagedAttention / FlashInfer / TRT-FMHA</code>（分页块表 + Split-KV）</td>
+<td>浮点加法不满足结合律，分块归约与 Online Softmax 合并顺序不同</td>
+</tr>
+<tr>
+<td><strong>Linear / GEMM</strong></td>
+<td><code>cuBLAS BF16</code>（大 M 矩阵乘 Tiling）</td>
+<td><code>FP8 / W4A16 Fused GEMM</code>（Batch=1 Split-K GEMV）</td>
+<td>分块累加顺序不同 + 低精度截断与块缩放误差</td>
+</tr>
+<tr>
+<td><strong>Norm + Residual</strong></td>
+<td>独立 <code>Add</code> → 写 BF16 → 独立 <code>RMSNorm</code></td>
+<td><code>Fused Residual + RMSNorm + Quant</code> 单融合核</td>
+<td>中间舍入点消失（片上 FP32 直传），与训练舍入行为不一致</td>
+</tr>
+<tr>
+<td><strong>图像预处理</strong></td>
+<td>CPU <code>PIL(bicubic, antialias=True)</code> / <code>OpenCV</code></td>
+<td>GPU <code>F.interpolate(bilinear)</code> / <code>CV-CUDA</code></td>
+<td>插值核、抗锯齿、<code>align_corners</code> 与取整误差导致特征偏移</td>
+</tr>
+<tr>
+<td><strong>QAT 量化节点</strong></td>
+<td><code>FakeQuant</code>（STE 伪量化，底层仍是 BF16 乘加）</td>
+<td>TensorRT / DeepGEMM 真低精度整数/FP8 乘加</td>
+<td>若 scale 粒度、对称/非对称、舍入模式未 1:1 对齐，QAT 白训</td>
+</tr>
+</tbody>
+</table>
+<p><strong>最小复现（浮点非结合律）</strong>：在计算机 IEEE-754 浮点里，<span class="arithmatex">\((10^{16} + 1.0) - 10^{16} = \mathbf{0.0}\)</span>（大数吃掉小数 <code>1.0</code>），但把加法顺序重排成 <span class="arithmatex">\((10^{16} - 10^{16}) + 1.0 = \mathbf{1.0}\)</span>！只要两个 Kernel 的并行归约树顺序不同，哪怕都在 FP32/BF16 下也会天然产生微小偏差。</p>
+<hr />
+<h3 id="rl-traininfer-mismatch2026-12-18">第二步：RL 后训练的头号隐形杀手——Train–Infer Mismatch（2026-12-18）</h3>
+<p><strong>类比：裁判拿着一把刻度偏了 1.5% 的尺子，量 64 步跑道直接量出两倍误差。</strong></p>
+<p>在 RL 后训练（GRPO / PPO / SimpleVLA-RL）里，为了加速轨迹采样，业界普遍采用<strong>双引擎架构</strong>：
+- <strong>Rollout 引擎</strong>（vLLM / SGLang / TensorRT，常开 FP8 + PagedAttention）负责高速采样动作/思考轨迹并记录 <span class="arithmatex">\(\log \pi_{\text{infer}}(a_t|s_t)\)</span>；
+- <strong>Trainer 引擎</strong>（PyTorch FSDP / Megatron，跑 BF16 + FA2）拿同一批轨迹反算 <span class="arithmatex">\(\log \pi_{\text{train}}(a_t|s_t)\)</span> 并更新策略梯度。</p>
+<p>关键在于：RL 的重要性采样比值（Importance Sampling Ratio）在序列维度上是<strong>指数累积的</strong>：</p>
+<div class="arithmatex">\[r = \frac{\pi_{\text{train}}(\tau)}{\pi_{\text{infer}}(\tau)} = \exp\!\left(\sum_{t=1}^{T} \left[\log \pi_{\text{train}}(a_t|s_t) - \log \pi_{\text{infer}}(a_t|s_t)\right]\right) = \exp\!\left(\sum_{t=1}^{T} \Delta \log p_t\right)\]</div>
+<p><strong>例子</strong>：哪怕 Rollout 和 Trainer 载入的是<strong>一模一样的权重</strong>（理论上 <span class="arithmatex">\(r\)</span> 必须严格等于 <code>1.00</code>），如果因为 FP8 + PagedAttention 算子不对齐，每步产生看似微不足道的偏差 <span class="arithmatex">\(\Delta \log p = 0.015\)</span>：
+- 在 <span class="arithmatex">\(T = 64\)</span> 步轨迹上：<span class="arithmatex">\(r = \exp(64 \times 0.015) = \exp(0.96) = \mathbf{2.61}\)</span>！
+- PPO / GRPO 的典型裁剪上界只有 <strong><code>1.20</code></strong>——还没开始更新梯度，ratio 就已经飙到 <code>2.61</code>，导致大量样本被错误裁剪、KL 散度爆炸、甚至优势方向反转，RL 曲线直接垂直跳水训崩！</p>
+<p><img alt="RL Train-Infer Mismatch 指数放大曲线" src="../figures/13-rl-train-infer-drift.png" />
+<em>图 13-1 · 单步 <span class="arithmatex">\(\Delta \log p = 0.015\)</span> 在 64 步序列上指数放大成 ratio = 2.61（突破 1.20 红线）；把算子对齐压到 <span class="arithmatex">\(\Delta \log p = 0.002\)</span> 后，64 步仅 1.14，保持在安全区内。</em></p>
+<p><strong>RL 训推对齐工程止血四件套</strong>：
+1. <strong>Rollout 关键层保 BF16</strong>：LM Head / Action Head、Norm、Router（MoE 门控极易因微小精度差切到完全不同的专家！）坚决不降 FP8；
+2. <strong>统一 Attention / RoPE 后端</strong>：Rollout 与 Trainer 尽量共用同一套 FlashAttention / FlashInfer 内核与 FP32 RoPE；
+3. <strong>开启截断重要性采样（TIS, Truncated Importance Sampling）</strong>：在 loss 里显式乘上 <span class="arithmatex">\(\min(\pi_{\text{train}}/\pi_{\text{infer}}, C)\)</span> 修正 off-policy 偏差；
+4. <strong>每步监控 <code>train-infer KL</code> 告警</strong>：一旦同权重下的单步 <span class="arithmatex">\(\text{KL}(\pi_{\text{train}} \| \pi_{\text{infer}}) &gt; 10^{-3}\)</span>，立刻熔断排查算子！</p>
+<hr />
+<h3 id="badcase-sop2026-12-18">第三步：六大算子精度 Badcase 诊所（现象 → 根因 → 排查修复 SOP）（2026-12-18）</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>经典 Badcase 现象</th>
+<th>底层算子根因</th>
+<th>排查与修复 SOP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td><strong>长序列 / 无 QK-Norm 推理突发 <code>NaN</code></strong></td>
+<td>Softmax 前 <span class="arithmatex">\(Q K^\top / \sqrt{d_k}\)</span> 或 FP8 E4M3（上限 448）溢出</td>
+<td>开启 QK-Norm；Softmax 内部与 Attention Score 强制 FP32 累加；限制 logit capping</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong>RMSNorm / LayerNorm 输出炸裂或全 0</strong></td>
+<td>编译器把平方和 <span class="arithmatex">\(\sum x_i^2\)</span> 错降成 FP16 累加（超 65504 变 <code>inf</code>）</td>
+<td>在 TRT / Triton 核里显式用 <code>float32</code> 累加器算方差与开方</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>BF16 RoPE 长程/高频相位漂移</strong></td>
+<td>BF16 仅 7 位尾数，高频 <span class="arithmatex">\(\sin(m\theta)\)</span> 量化台阶粗糙</td>
+<td>位置编码频率表与旋转乘加全程固定 <code>FP32</code>，旋转完再 cast 回 BF16</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td><strong>动作头“离线 MSE 0.5 mm、真机抓空”</strong></td>
+<td>动作头量化引入定向偏置 <span class="arithmatex">\(\epsilon = 0.5\text{ mm/步}\)</span>，50 Hz 连续 20 步累积偏 <strong><code>10.0 mm</code></strong>（1 厘米！）</td>
+<td>动作头输出投影与 ODE 积分状态保 FP32/BF16；上线必须跑仿真/真机闭环验收（GR00T 2 L1460）</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td><strong>Naive INT8 上车“又慢又掉点”</strong></td>
+<td>先反量化成 FP16 写回 HBM 再做 GEMM（搬运量暴增 2.5×）+ 异常值撑爆网格</td>
+<td>换成 Marlin / DeepGEMM / TRT-FP8 寄存器融合核 + SmoothQuant / Block-wise 缩放</td>
+</tr>
+<tr>
+<td><strong>6</strong></td>
+<td><strong>RL 后训练（GRPO）中途 Reward 跳水训崩</strong></td>
+<td>Rollout（FP8/Paged）与 Trainer（BF16/FA2）算子失配导致 ratio 指数爆炸</td>
+<td>跑同权重 log-prob 对账，固定 Router/Head 为 BF16，开启 TIS 并加 KL 告警</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="动作头低静态 MSE 高闭环累积误差" src="../figures/13-action-closed-loop-error.png" />
+<em>图 13-2 · Badcase 4 复现：离线单步误差仅 0.5 mm（看起来很完美），在 50 Hz 连续执行 20 步后累积偏移 10 mm，远超精密插孔 3 mm 红线。</em></p>
+<p><strong>场景代码</strong>（上线前必跑的“训推逐层数值对账工具”——快速锁定从哪一层开始劈叉）：</p>
+<pre><code class="language-python">import torch
+import torch.nn.functional as F
+
+@torch.inference_mode()
+def train_infer_layer_audit(train_acts: dict[str, torch.Tensor], infer_acts: dict[str, torch.Tensor]):
+    &quot;&quot;&quot;对同一输入分别抓 Trainer(BF16) 和 Inference Engine 的逐层激活，定位首个精度劈叉层。&quot;&quot;&quot;
+    for layer_name in train_acts:
+        a = train_acts[layer_name].float().flatten()
+        b = infer_acts[layer_name].float().flatten()
+        cos = F.cosine_similarity(a, b, dim=0).item()
+        max_diff = (a - b).abs().max().item()
+        snr_db = 10.0 * torch.log10((a.pow(2).sum() + 1e-12) / ((a - b).pow(2).sum() + 1e-12)).item()
+        flag = &quot;🚨 异常劈叉&quot; if (cos &lt; 0.999 or snr_db &lt; 25.0) else &quot;✓&quot;
+        print(f&quot;{layer_name:24s} | cos={cos:.6f} | max_diff={max_diff:.4e} | SNR={snr_db:5.1f} dB {flag}&quot;)
+</code></pre>
+<p><strong>一句话</strong>：训推一致性的本质是“不相信口头等价，只相信逐层 SNR 与同权重 KL 对账”；先把六大算子精度 Badcase 关进自动化门禁，模型才敢上真机和进 RL 闭环。</p>
+<hr />
+<h3 id="rl-traininfer-mismatch">动画演示：RL 后训练 Train–Infer Mismatch 指数爆炸</h3>
+<p><img alt="RL Train-Infer Mismatch 漂移" src="../animations/13-train-infer-mismatch.gif" /></p>
+<p>可交互版：<a href="../animations/13-train-infer-mismatch.html">animations/13-train-infer-mismatch.html</a>（拖动<strong>单步 <span class="arithmatex">\(\Delta \log p\)</span>（1–25 × 10⁻³）</strong>，实时观察 16/32/64 步下的 Importance Ratio 何时击穿 PPO clip 红线）</p>
+<p><strong>怎么看</strong>：
+1. 第 1–4 步：演示同权重下每步 0.015 微小偏差如何在 64 步后指数放大成 <code>2.61</code>，击穿 <code>1.20</code> 裁剪线；
+2. 拖动滑块：把单步偏差压到 <code>0.002</code> 以下，64 步 ratio 稳在 <code>1.14</code> 安全区内。</p>
+<hr />
+<h2 id="_2">练习与作答记录</h2>
+<p><strong>题 1</strong>（第一步 · QAT 对齐）：某团队在训练阶段用 PyTorch <code>FakeQuant</code> 做了 per-tensor 对称 INT8 量化感知训练（QAT），导出到 TensorRT 后却开启了 per-channel 非对称 INT8 校准。这样做为什么反而可能让精度不如重新校准？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 2</strong>（第二步 · MoE 路由与 RL 漂移）：如果把一个 MoE（混合专家）VLM 放进 GRPO 后训练，为什么哪怕单层数值只差了 <code>1e-3</code>，在 MoE 模型上的 Train–Infer Mismatch 会比同参数量的 Dense 模型严重十倍？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 3</strong>（第三步 · Badcase 诊断）：你把一个抓取 VLA 转成 TensorRT FP8 后，离线验证集动作 MSE 只涨了 0.2%，但上真机后机械臂在靠近杯口最后 2 厘米时高频抖动、反复抓空。请按本章 SOP 给出 3 步定位与修复方案。</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<hr />
+<h2 id="_3">口诀</h2>
+<blockquote>
+<p>浮点加法不结合，分块融合差毫厘；<br />
+同权概率微漂移，长轨指数炸比值；<br />
+路由输出保十六，归约旋转守三二；<br />
+逐层信噪先对账，闭环验收防炸机。</p>
+</blockquote>
+<hr />
+<h2 id="_4">本章复习卡片</h2>
+<p><a href="../review.html">IE37</a>、<a href="../review.html">IE38</a>、<a href="../review.html">IE39</a></p>
+<hr />
+<h2 id="_5">附录 · 延伸阅读</h2>
+<h3 id="_6">推荐阅读</h3>
+<table>
+<thead>
+<tr>
+<th>读什么</th>
+<th>读哪里</th>
+<th>读它为了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>★ VLA 从零到 π0 · 第 17 章 在线 RL</td>
+<td><code>vla-deep-dive/notes/lessons/17-online-rl.md</code></td>
+<td>回顾 GRPO 组内优势与策略更新公式</td>
+</tr>
+<tr>
+<td>★ GR00T 2 白皮书 · §4.6.1</td>
+<td><code>gr00t2/materials/text/gr00t2-whitepaper.txt</code> L1460–L1462</td>
+<td>理解为何静态数值比对不能替代真机闭环筛选</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<blockquote>
+<p>代码在 <code>inference-engines/solutions/chapter-code/ch13_posttrain_infer_mismatch_and_badcases.py</code>，测试在 <code>tests/test_ch09_14.py</code>，notebook 在 <code>notebooks/ch13_posttrain_infer_mismatch_and_badcases.ipynb</code>。</p>
+<p><code>bash  
+cd inference-engines/solutions/chapter-code  
+uv run python ch13_posttrain_infer_mismatch_and_badcases.py  
+uv run pytest tests/test_ch09_14.py -k ch13</code></p>
+</blockquote><nav class="pager"><a href="12-operator-precision-and-quant-kernels.html">← 第 12 章 · 算子精度优化与混合精度量化内核</a><a href="14-speculative-and-parallel-decoding.html">第 14 章 · 投机解码与并行解码在具身模型上的实操 →</a></nav>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:13-posttrain-infer-mismatch-and-badcases">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>

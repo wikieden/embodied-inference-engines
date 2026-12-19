@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</title>
+<meta name="description" content="我们已经有了 PyTorch，也有了 vLLM 和 SGLang，为什么把多模态大模型（VLA / WAM）装到机器人身上时，既不能直接拿 PyTorch Eager 硬跑，也不能照搬纯文本 LLM 服务引擎？一个专门的具身/多模态推理引擎，到底是在跟哪几道墙较劲？">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/01-why-multimodal-engine.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="我们已经有了 PyTorch，也有了 vLLM 和 SGLang，为什么把多模态大模型（VLA / WAM）装到机器人身上时，既不能直接拿 PyTorch Eager 硬跑，也不能照搬纯文本 LLM 服务引擎？一个专门的具身/多模态推理引擎，到底是在跟哪几道墙较劲？">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/01-why-multimodal-engine.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="我们已经有了 PyTorch，也有了 vLLM 和 SGLang，为什么把多模态大模型（VLA / WAM）装到机器人身上时，既不能直接拿 PyTorch Eager 硬跑，也不能照搬纯文本 LLM 服务引擎？一个专门的具身/多模态推理引擎，到底是在跟哪几道墙较劲？">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wikieden.github.io/embodied-inference-engines/lessons/01-why-multimodal-engine.html#article","headline":"第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈","url":"https://wikieden.github.io/embodied-inference-engines/lessons/01-why-multimodal-engine.html","description":"我们已经有了 PyTorch，也有了 vLLM 和 SGLang，为什么把多模态大模型（VLA / WAM）装到机器人身上时，既不能直接拿 PyTorch Eager 硬跑，也不能照搬纯文本 LLM 服务引擎？一个专门的具身/多模态推理引擎，到底是在跟哪几道墙较劲？","inLanguage":"zh-CN","image":"https://wikieden.github.io/embodied-inference-engines/og.png","dateModified":"2026-12-18","author":{"@id":"https://wikieden.github.io/#person"},"publisher":{"@id":"https://wikieden.github.io/#person"},"isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"mainEntityOfPage":"https://wikieden.github.io/embodied-inference-engines/lessons/01-why-multimodal-engine.html"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html">讲义目录</a><a href="01-why-multimodal-engine.html" class="cur"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="1-p99">第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</h1><div class="run"><a class="btn" href="../animations/01-heterogeneous-graph.html">▶ 打开本章可交互动画</a><a class="btn" href="https://colab.research.google.com/github/wikieden/embodied-inference-engines/blob/main/code/notebooks/ch01_why_multimodal_engine.ipynb" target="_blank" rel="noopener">在 Colab 运行本章代码</a><a class="btn" href="../code/notebooks/ch01_why_multimodal_engine.ipynb" download>下载 notebook</a><details><summary>本地运行</summary><pre><code>git clone https://github.com/wikieden/embodied-inference-engines
+cd embodied-inference-engines/code/notebooks
+pip install jupyterlab torch numpy
+jupyter lab ch01_why_multimodal_engine.ipynb</code></pre><p>也可以下载后直接用 VS Code 打开 .ipynb 运行。需要 GPU 的章节在 Colab 里选「代码执行程序 → 更改运行时类型 → GPU」。</p></details></div>
+<blockquote>
+<p>本章回答：我们已经有了 PyTorch，也有了 vLLM 和 SGLang，为什么把多模态大模型（VLA / WAM）装到机器人身上时，既不能直接拿 PyTorch Eager 硬跑，也不能照搬纯文本 LLM 服务引擎？一个专门的具身/多模态推理引擎，到底是在跟哪几道墙较劲？<br />
+讲解日期：2026-12-18 · 下一章：<a href="../lessons/02-graph-ir-and-fusion.html">第 2 章 计算图 IR 与图优化</a><br />
+对应原文：<code>gr00t2/materials/text/gr00t2-whitepaper.txt</code> §4.6.1 Fig. 19 L1424–L1462；<code>llm-full-stack/materials/code/scaling-book/inference.md</code> §1 L1–L60；关联基础见 <a href="https://wikieden.github.io/robot-edge-inference/lessons/01-robot-constraints.html">《AI Infra 扩展 · 机器人端侧推理》第 1、3 章</a> 与 <a href="https://wikieden.github.io/vla-from-scratch/lessons/08-pi0.html">《VLA 从零到 π0》第 8 章</a><br />
+本章缩写：VLA = Vision-Language-Action（视觉 / 语言 / 动作模型）；VLM = Vision-Language Model（视觉 / 语言 / 模型）；ViT = Vision Transformer（视觉 / Transformer）；WAM = World Action Model（世界 / 动作 / 模型）；ODE = Ordinary Differential Equation（常 / 微分 / 方程）；FLOPs = Floating Point Operations（浮点 / 运算 / 次数）；HBM = High Bandwidth Memory（高 / 带宽 / 显存）；KV Cache = Key-Value Cache（键 / 值 / 缓存）；BF16 = Brain Floating Point 16（脑 / 浮点 / 16 位）；FP8 = Floating Point 8（浮点 / 8 位）；TRT = TensorRT（Tensor / Runtime，NVIDIA 深度学习推理编译器与运行时）；CUDA = Compute Unified Device Architecture（计算 / 统一 / 设备 / 架构）；p99 = 99th Percentile（第 99 百分位尾延迟）。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
+</blockquote>
+<h2 id="_1">讲解</h2>
+<h3 id="2026-12-18">第一步：具身多模态模型不是一块均质积木，而是“三段异构图”（2026-12-18）</h3>
+<p><strong>类比：餐厅后厨的三道截然不同的工序。</strong> 纯文本 LLM 推理像流水线抄菜谱——先一口气读完订单（Prefill），再一个字一个字往外念（Decode），结构非常整齐。但把一个 <span class="arithmatex">\(\pi_0\)</span> 或 GR00T 级别的具身模型装进机器人，一次推理请求必须穿过<strong>三段脾气完全不同的计算图</strong>：</p>
+<ol>
+<li><strong>① 视觉编码（ViT，切菜备料）</strong>：3 路相机同时拍进来，每张图切成 256 个视觉 patch，一共 <span class="arithmatex">\(3 \times 256 = 768\)</span> 个 Token。形状固定、批量规整，核心瓶颈是<strong>矩阵乘算力（Compute-bound）</strong>。</li>
+<li><strong>② 多模态前缀填充（VLM Prefill，大厨审单）</strong>：把 768 个视觉 Token 和 32 个文本指令 Token 拼成 800 个 Token，一次性送进 3B VLM 主干算完，把每一层的 K、V 算出来<strong>原地冻结</strong>。同样是<strong>算力主导（Compute-bound）</strong>。</li>
+<li><strong>③ 动作专家迭代（Action Expert，摆盘精修）</strong>：300M（0.3B）动作专家盯着冻结的 K、V，用 Flow Matching 走 <strong>10 步 ODE 去噪</strong>，每次只处理 50 个动作 Token。因为 batch = 1 且每步只有 50 个 Token，计算量极小，但<strong>每走一步都必须把 0.3B 权重完整从显存（HBM）重新搬进片上缓存读一遍</strong>——瞬间切换成极其严重的<strong>显存带宽主导（Memory-bandwidth-bound）</strong>！</li>
+</ol>
+<p>把硬件抽象成两个最诚实的指标：有效算力 <span class="arithmatex">\(F_{\text{eff}}\)</span>（每秒能做多少万亿次浮点运算，TFLOPS）和有效显存带宽 <span class="arithmatex">\(B_{\text{eff}}\)</span>（每秒能从显存搬多少 GB 数据，GB/s）。按屋顶线模型（Roofline），任意一个子图的理论耗时下限是“算的时间”和“搬权重的时间”两者取大：</p>
+<div class="arithmatex">\[T_{\text{stage}} = \max\!\left(\frac{\text{FLOPs}}{F_{\text{eff}}},\; \frac{\text{Bytes}}{B_{\text{eff}}}\right)\]</div>
+<p>其中：
+- 线性层近似运算量 <span class="arithmatex">\(\text{FLOPs} \approx 2 \cdot N_{\text{params}} \cdot N_{\text{tokens}} \cdot S\)</span>（<span class="arithmatex">\(N_{\text{params}}\)</span> 为参数量，<span class="arithmatex">\(N_{\text{tokens}}\)</span> 为每步 Token 数，<span class="arithmatex">\(S\)</span> 为循环步数，系数 2 来自一次乘加包含 1 次乘法和 1 次加法）；
+- 权重搬运量 <span class="arithmatex">\(\text{Bytes} \approx N_{\text{params}} \cdot b \cdot S\)</span>（<span class="arithmatex">\(b\)</span> 为每个参数占的字节数，BF16 时 <span class="arithmatex">\(b = 2\)</span>；每循环一步都要重读一次权重）。</p>
+<p><strong>例子</strong>（简化机载芯片手算，数字为便于心算取整的简化模型，近似中端机载算力有效口径）：设 <span class="arithmatex">\(F_{\text{eff}} = 100\text{ TFLOPS}\)</span>、<span class="arithmatex">\(B_{\text{eff}} = 200\text{ GB/s}\)</span>，精度 BF16（<span class="arithmatex">\(b = 2\text{ B}\)</span>）：</p>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>参数 <span class="arithmatex">\(N_{\text{params}}\)</span></th>
+<th>Token × 步数</th>
+<th>算力耗时 <span class="arithmatex">\(\text{FLOPs}/F_{\text{eff}}\)</span></th>
+<th>访存耗时 <span class="arithmatex">\(\text{Bytes}/B_{\text{eff}}\)</span></th>
+<th>理论下限</th>
+<th>真正卡在哪</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① ViT 视觉编码</td>
+<td>0.4B</td>
+<td><span class="arithmatex">\(768 \times 1\)</span></td>
+<td><span class="arithmatex">\(2 \times 0.4 \times 768 / 100 = \mathbf{6.14\text{ ms}}\)</span></td>
+<td><span class="arithmatex">\(0.4 \times 2 / 200 = 4.00\text{ ms}\)</span></td>
+<td><strong>6.14 ms</strong></td>
+<td>算力主导</td>
+</tr>
+<tr>
+<td>② VLM Prefill</td>
+<td>3.0B</td>
+<td><span class="arithmatex">\(800 \times 1\)</span></td>
+<td><span class="arithmatex">\(2 \times 3.0 \times 800 / 100 = \mathbf{48.00\text{ ms}}\)</span></td>
+<td><span class="arithmatex">\(3.0 \times 2 / 200 = 30.00\text{ ms}\)</span></td>
+<td><strong>48.00 ms</strong></td>
+<td>算力主导</td>
+</tr>
+<tr>
+<td>③ 动作专家 ODE</td>
+<td>0.3B</td>
+<td><span class="arithmatex">\(50 \times 10\)</span></td>
+<td><span class="arithmatex">\(2 \times 0.3 \times 50 \times 10 / 100 = 3.00\text{ ms}\)</span></td>
+<td><span class="arithmatex">\(0.3 \times 2 \times 10 / 200 = \mathbf{30.00\text{ ms}}\)</span></td>
+<td><strong>30.00 ms</strong></td>
+<td><strong>带宽主导（慢 10 倍！）</strong></td>
+</tr>
+<tr>
+<td><strong>三段合计</strong></td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td><strong>84.14 ms</strong></td>
+<td>理论最高 11.88 Hz</td>
+</tr>
+</tbody>
+</table>
+<p>看第三行：动作专家参数量只有 VLM 的十分之一，算力只要 3 ms，却因为循环 10 步重读权重，硬生生花掉 <strong>30 ms</strong>，占去总下限的 35.7%！</p>
+<p><img alt="具身 VLA 三段异构子图与屋顶线下限对比" src="../figures/01-heterogeneous-pipeline.png" />
+<em>图 1-1 · 上：具身 VLA 推理必须穿越 ViT、VLM Prefill 与 10 步 Action Expert 三段异构子图；下：简化机载芯片（100 TFLOPS / 200 GB/s）上，前两段卡算力，第三段 10 倍卡在显存带宽。</em></p>
+<p><strong>补基础</strong>：关于 Roofline 模型与单机板卡带宽/算力打折口径的完整推导，见 <a href="https://wikieden.github.io/robot-edge-inference/lessons/03-lower-bounds.html">《AI Infra 扩展 · 机器人端侧推理》第 3 章 先算下限</a>。</p>
+<p><strong>一句话</strong>：具身推理引擎面对的不是单一模型，而是“前两段吃算力、第三段吃带宽”的三段异构图，必须分段对症下药。</p>
+<hr />
+<h3 id="llm-p99-2026-12-18">第二步：云端 LLM 引擎追求“吞吐”，具身引擎死守“确定性 p99 延迟”（2026-12-18）</h3>
+<p><strong>类比：高速大巴 vs 急救车。</strong> 数据中心跑 vLLM / SGLang 就像开高速大巴：同时拉 64 个乘客（Continuous Batching），虽然每个乘客上车多等了几十毫秒，但一趟油钱（读一遍权重的时间）64 个人平摊，单位 Token 成本（吞吐，tokens/s）最划算。但机器人控制是开急救车——<strong>车上永远只有 1 个请求（batch = 1），没有人帮你摊成本，而且必须按死钟点交卷。</strong></p>
+<p>在 50 Hz（每步控制周期 <span class="arithmatex">\(\Delta t = 20\text{ ms}\)</span>）的真机控制闭环里，端到端推理延迟 <span class="arithmatex">\(L\)</span> 决定了一块动作送达机身时已经<strong>过期</strong>的步数 <span class="arithmatex">\(d\)</span>：</p>
+<div class="arithmatex">\[d = \left\lceil L \cdot f \right\rceil = \left\lceil \frac{L}{\Delta t} \right\rceil\]</div>
+<p>其中 <span class="arithmatex">\(f = 1/\Delta t\)</span> 是底层控制频率（Hz）。在数据中心，工程师常盯着均值延迟（mean）或中位数（p50）；但在机器人身上，<strong>决定系统会不会撞桌的是尾延迟 p99（100 次推理里最慢的那 1 次）</strong>。</p>
+<p><strong>例子</strong>：同样跑在 50 Hz（<span class="arithmatex">\(\Delta t = 20\text{ ms}\)</span>）机械臂上，假设你的推理程序因为 Python 垃圾回收（GC）或偶发显存重分配，平时均值很快，但 p99 偶尔抖一下：
+- 均值延迟 <span class="arithmatex">\(L_{\text{mean}} = 120\text{ ms} \implies d_{\text{mean}} = \lceil 0.12 \times 50 \rceil = \mathbf{6}\)</span> 步（看起来很稳）；
+- 尾延迟 <span class="arithmatex">\(L_{\text{p99}} = 380\text{ ms} \implies d_{\text{p99}} = \lceil 0.38 \times 50 \rceil = \mathbf{19}\)</span> 步！</p>
+<p>如果机器人每秒推 5 次，不到 20 秒就会撞上一次 380 ms 的卡顿——一旦动作块剩的步数不够撑过 19 步，控制器立刻断粮停顿，或者强行跳变引发关节抽搐。所以具身推理引擎的第一铁律是：<strong>宁可均值慢 5 ms，也绝不接受不可预测的 p99 毛刺。</strong></p>
+<p><strong>一句话</strong>：云端引擎靠攒批拉高吞吐，具身引擎靠静态化、零动态分配与异步调度把 p99 钉死在控制预算之内。</p>
+<hr />
+<h3 id="pytorch-eager-gr00t-2-2026-12-18">第三步：为什么 PyTorch Eager 跑不动？看 GR00T 2 的真实五倍加速瀑布（2026-12-18）</h3>
+<p><strong>类比：现点现炒 vs 中央厨房流水线。</strong> 第一步算出来理论下限只要 84 ms，可真拿原始 PyTorch Eager 代码往板子上一跑，往往要花 <strong>500–700 ms</strong>——比理论下限慢了 5 到 7 倍！时间都漏去哪了？</p>
+<p>漏在三道墙上：
+1. <strong>重复计算墙</strong>：指令没变却每帧重算文本编码，动作去噪每步重算视频 KV；
+2. <strong>未融合搬运墙</strong>：PyTorch Eager 每算一个小算子（LayerNorm、SiLU、Add、RoPE）就把中间张量写回 HBM，下一个算子再读回来，带宽全烧在无用搬运上；
+3. <strong>CPU 发令墙（Kernel Launch Overhead）</strong>：Python 解释器逐行把几千个碎小 CUDA Kernel 塞进队列，GPU 算得太快，反而在等 CPU 发令。</p>
+<p>不用猜，直接看 <strong>GR00T 2 白皮书 §4.6.1 Fig. 19（L1424–L1437）</strong> 的真实实测数据——同一个模型权重、同一批输入，在 <strong>Jetson Thor（120 W）</strong> 和 <strong>RTX 5090</strong> 上逐层叠加推理引擎优化后的中位延迟：</p>
+<table>
+<thead>
+<tr>
+<th>优化阶段</th>
+<th>Jetson Thor (120 W)</th>
+<th>本步省下 (占总降幅)</th>
+<th>RTX 5090</th>
+<th>解决的底层瓶颈</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline（Eager BF16）</td>
+<td><strong>720.41 ms</strong></td>
+<td>—</td>
+<td><strong>224.73 ms</strong></td>
+<td>原始 PyTorch 逐算子执行</td>
+</tr>
+<tr>
+<td><code>+ Runtime optimizations</code></td>
+<td>614.53 ms</td>
+<td>−105.88 ms（17.8%）</td>
+<td>183.66 ms</td>
+<td>复用未变文本特征、预计算时间步、动作步复用视频 KV</td>
+</tr>
+<tr>
+<td><code>+ TensorRT base recipe</code></td>
+<td><strong>256.12 ms</strong></td>
+<td><strong>−358.41 ms（60.1%）</strong></td>
+<td><strong>95.05 ms</strong></td>
+<td><strong>图编译 + 算子融合 + 最优 Kernel 挑核（最大单笔收益！）</strong></td>
+</tr>
+<tr>
+<td><code>+ CUDA graph replay</code></td>
+<td>254.00 ms</td>
+<td>−2.12 ms（0.4%）</td>
+<td>90.01 ms</td>
+<td>整图一次发令，砍掉 CPU 逐 Kernel 启动开销</td>
+</tr>
+<tr>
+<td><code>+ FP8 mixed precision</code></td>
+<td>182.22 ms</td>
+<td>−71.78 ms（12.0%）</td>
+<td>54.79 ms</td>
+<td>选中投影层与 FFN 降精度，减半访存并吃满 FP8 Tensor Core</td>
+</tr>
+<tr>
+<td><code>+ Denoising-step tuning</code></td>
+<td><strong>123.97 ms</strong></td>
+<td>−58.25 ms（9.8%）</td>
+<td><strong>38.40 ms</strong></td>
+<td>去噪步数 <code>2v4a → 1v2a</code>，算法与引擎协同收尾</td>
+</tr>
+<tr>
+<td><strong>总计提速</strong></td>
+<td><strong>5.81×</strong></td>
+<td>共砍掉 596.44 ms</td>
+<td><strong>5.85×</strong></td>
+<td>满足 1.6 s 动作块、1 Hz 规划、50 Hz 伺服闭环</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="GR00T 2 Turbo 逐层优化实测延迟瀑布" src="../figures/01-groot2-latency-waterfall.png" />
+<em>图 1-2 · GR00T 2 Turbo 在 RTX 5090 与 Jetson Thor 上的真实逐层优化瀑布（来源：<code>gr00t2-whitepaper.txt</code> Fig. 19, L1424–L1437）。注意 TensorRT 图编译一家就贡献了超过六成的延迟降幅。</em></p>
+<p>注意一个反直觉的细节：为什么 <code>+ CUDA graph replay</code> 在 Thor 上只省了 <code>2.12 ms</code>，在更快的 RTX 5090 上却省了 <code>5.04 ms</code>（占剩余延迟的 5.3%）？<strong>因为 GPU 算力越强，单个 Kernel 执行得越快，CPU 发令延迟暴露得就越明显！</strong> 在第 3 章我们会专门拆开这笔账。</p>
+<p><strong>一句话</strong>：推理引擎就是用“复算消除 → 图编译融合 → CUDA Graph 重放 → 混合精度量化 → 步数协同”五连击，把理论下限与 Eager 现实之间的 5–7 倍鸿沟填平。</p>
+<hr />
+<h3 id="2026-12-18_1">第四步：怎么精准量出这三段的真实耗时？（真实场景代码与全书地图）（2026-12-18）</h3>
+<p>写推理引擎的第一步不是急着优化，而是<strong>先把三段各自花了多少毫秒量准</strong>。新手最常踩的坑是直接拿 Python 的 <code>time.perf_counter()</code> 包住一段 PyTorch 代码——因为 CUDA Kernel 提交是<strong>异步的（asynchronous）</strong>，<code>time.perf_counter()</code> 量到的往往只是 CPU 把任务塞进队列的时间，而不是 GPU 真正算完的时间！</p>
+<p><strong>场景代码</strong>（真实项目中用 <code>torch.cuda.Event</code> 对三段异构子图做精确分段计时，零额外同步毛刺）：</p>
+<pre><code class="language-python">import torch
+
+def profile_vla_three_stages(vit, vlm_prefill, action_expert, images, tokens, noise):
+    # 1. 创建 4 个 GPU 时间戳事件（对应三段边界）
+    e0, e1, e2, e3 = [torch.cuda.Event(enable_timing=True) for _ in range(4)]
+
+    with torch.inference_mode():
+        e0.record()
+        vis_emb = vit(images)                        # ① ViT 视觉编码（算力主导）
+        e1.record()
+        frozen_kv = vlm_prefill(vis_emb, tokens)     # ② VLM 前缀填充并冻结 KV
+        e2.record()
+        action = action_expert(noise, frozen_kv)     # ③ 动作专家 10 步 ODE（带宽主导）
+        e3.record()
+
+    # 2. 只在最末尾同步一次，避免在段间插 synchronize() 破坏流水线
+    torch.cuda.synchronize()
+    return {
+        &quot;vit_ms&quot;: e0.elapsed_time(e1),
+        &quot;vlm_prefill_ms&quot;: e1.elapsed_time(e2),
+        &quot;action_expert_ms&quot;: e2.elapsed_time(e3),
+        &quot;total_ms&quot;: e0.elapsed_time(e3),
+    }
+</code></pre>
+<p>把这张图拉远，就是我们整本书 20 章要一块一块亲手拼出来的<strong>具身与多模态推理引擎五件套</strong>：
+1. <strong>图编译与零开销运行时</strong>（第 2–4 章）：ONNX / TensorRT 融合、CUDA Graph、PagedAttention / RadixAttention；
+2. <strong>多模态视觉与前缀管线</strong>（第 5–8 章）：GPU 预处理、视觉 Token 剪枝、跨帧复用、EPD 分离；
+3. <strong>生成式动作头加速与量化</strong>（第 9–12 章）：KV 冻结 Kernel、少步采样与特征缓存、混合精度量化避坑；
+4. <strong>实时异步调度与端云协同</strong>（第 13–16 章）：双系统隔离、RTC 异步平滑、端云双流与 WAM 实时引擎；
+5. <strong>工业栈剖析与手写 Mini 引擎</strong>（第 17–20 章）：引擎选型、Nsight 排障、<code>openpi</code> / GR00T 2 解剖与本机 Mini VLA 引擎。</p>
+<p><strong>一句话</strong>：先用 GPU Event 量准三段谁在拖后腿，再按图编译、运行时、视觉、动作头、实时调度五层逐个击破。</p>
+<hr />
+<h3 id="thor-58">动画演示：三段异构瓶颈与 Thor 5.8 倍加速瀑布</h3>
+<p><img alt="具身 VLA 三段异构子图与推理引擎加速" src="../animations/01-heterogeneous-graph.gif" /></p>
+<p>可交互版：<a href="../animations/01-heterogeneous-graph.html">animations/01-heterogeneous-graph.html</a>（拖动<strong>机载显存带宽滑块 80–600 GB/s</strong>，实时看哪一段受带宽影响最大、哪两段纹丝不动）</p>
+<p><strong>怎么看</strong>：
+1. 前三步对应<strong>第一步</strong>：对比 ViT、VLM Prefill 与动作专家 10 步 ODE 的算力/访存下限；
+2. 第四、五步对应<strong>第三步</strong>：展示 GR00T 2 Turbo 在 Jetson Thor 上从 720.4 ms 逐层压缩到 124.0 ms 的真实瀑布；
+3. 拖动底部带宽滑块：当带宽从 200 GB/s 翻倍到 400 GB/s，第三段动作专家立刻砍半，而前两段几乎不变——直观体会“异构子图”的含义。</p>
+<hr />
+<h2 id="_2">练习与作答记录</h2>
+<p><strong>题 1</strong>（第一步 · 异构子图与 Roofline）：在第一步的简化机载芯片（<span class="arithmatex">\(F_{\text{eff}} = 100\text{ TFLOPS}\)</span>、<span class="arithmatex">\(B_{\text{eff}} = 200\text{ GB/s}\)</span>）上，如果我们<strong>只对第三段 0.3B 动作专家做 FP8 权重量化</strong>（每个参数从 2 字节变成 1 字节，算力暂按不变估），前两段不动：
+（a）动作专家的访存耗时从 30.00 ms 变成多少？此时它还是带宽主导吗？
+（b）三段理论下限合计从 84.14 ms 降到多少？为什么对 VLM Prefill 只做权重量化（不换更快的 FP8 算力单元）反而帮不上忙？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 2</strong>（第二步 · p99 硬时限）：某双臂机器人控制频率 <span class="arithmatex">\(f = 50\text{ Hz}\)</span>（<span class="arithmatex">\(\Delta t = 20\text{ ms}\)</span>），模型每次输出 <span class="arithmatex">\(H = 30\)</span> 步动作块，设定每执行 <span class="arithmatex">\(R = 10\)</span> 步发一次异步推理请求，且预留 <span class="arithmatex">\(M = 4\)</span> 步做新旧块平滑过渡。
+（a）按 <span class="arithmatex">\(H \ge d + R + M\)</span>，这套系统能容忍的最大过期步数 <span class="arithmatex">\(d_{\max}\)</span> 是多少？折算成最大允许延迟 <span class="arithmatex">\(L_{\max}\)</span> 是多少毫秒？
+（b）如果新引擎均值延迟从 150 ms 降到了 110 ms，但因为引入了动态显存分配，p99 从 240 ms 恶化到了 400 ms，能不能上线？为什么？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 3</strong>（第三步 · 加速栈归因）：对照 GR00T 2 白皮书 Fig. 19（表见第三步），为什么在 Jetson Thor 上 <code>+ TensorRT base recipe</code> 一口气省了 358.41 ms（占总降幅 60.1%），而 <code>+ CUDA graph replay</code> 只省了 2.12 ms；但在算力更强的 RTX 5090 上，<code>+ CUDA graph replay</code> 反而省了 5.04 ms（占剩余耗时的 5.3%）？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<hr />
+<h2 id="_3">口诀</h2>
+<blockquote>
+<p>视觉前缀吃算力，十步动作卡带宽；<br />
+云端攒批拼吞吐，车上孤单守尾延；<br />
+复算先砍图融合，整图重放降精简；<br />
+先用事件量三段，五层引擎逐个填。</p>
+</blockquote>
+<hr />
+<h2 id="_4">本章复习卡片</h2>
+<p><a href="../review.html">IE01</a>、<a href="../review.html">IE02</a>、<a href="../review.html">IE03</a></p>
+<hr />
+<h2 id="_5">附录 · 延伸阅读</h2>
+<blockquote>
+<p>留给以后深入学习用，不影响本章主线。★ 是建议先读的。</p>
+</blockquote>
+<h3 id="_6">推荐阅读</h3>
+<table>
+<thead>
+<tr>
+<th>读什么</th>
+<th>读哪里</th>
+<th>读它为了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>★ GR00T 2 白皮书</td>
+<td><code>gr00t2/materials/text/gr00t2-whitepaper.txt</code> §4.6.1 Fig. 19（L1424–L1462）</td>
+<td>看工业界真实 VLA/WAM 推理引擎的完整优化序列与 RTX 5090 / Thor 实测数字</td>
+</tr>
+<tr>
+<td>★ Scaling Book · Inference</td>
+<td><code>llm-full-stack/materials/code/scaling-book/inference.md</code> §1（L1–L60）</td>
+<td>补齐 Transformer 推理的延迟/吞吐定义与线性层算力/访存推导</td>
+</tr>
+<tr>
+<td>机器人端侧推理 · 第 1、3 章</td>
+<td><code>ai-infra-edge/notes/lessons/01-robot-constraints.md</code>、<code>03-lower-bounds.md</code></td>
+<td>深入理解 Jetson 统一内存与芯片参数打折口径</td>
+</tr>
+<tr>
+<td>VLA 从零到 π0 · 第 8 章</td>
+<td><code>vla-deep-dive/notes/lessons/08-pi0.md</code></td>
+<td>看清 π0 大脑（PaliGemma）+ 小脑（Action Expert）的完整张量流</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>屋顶线模型（Roofline Model）</strong>：任一算子或子图的执行时间下界由计算时间 <span class="arithmatex">\(\text{FLOPs}/F_{\text{eff}}\)</span> 与访存时间 <span class="arithmatex">\(\text{Bytes}/B_{\text{eff}}\)</span> 的较大值决定；两者的比值 <span class="arithmatex">\(I = \text{FLOPs}/\text{Bytes}\)</span>（算术强度，Arithmetic Intensity）高于硬件拐点 <span class="arithmatex">\(F_{\text{eff}}/B_{\text{eff}}\)</span> 时为算力主导，低于拐点时为带宽主导。</li>
+<li><strong>离散控制延迟对齐</strong>：在控制频率 <span class="arithmatex">\(f = 1/\Delta t\)</span> 下，延迟 <span class="arithmatex">\(L\)</span> 对应的过期步数为 <span class="arithmatex">\(d = \lceil L \cdot f \rceil\)</span>，决定异步动作块的最小视野下限。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(T_{\text{stage}} = \max(\text{FLOPs}/F_{\text{eff}},\; \text{Bytes}/B_{\text{eff}})\)</span></td>
+<td>单个子图的屋顶线理论耗时下限</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\text{FLOPs} \approx 2 N_{\text{params}} N_{\text{tokens}} S\)</span></td>
+<td>线性层近似浮点运算量（<span class="arithmatex">\(S\)</span> 为循环步数）</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\text{Bytes} \approx N_{\text{params}} \cdot b \cdot S\)</span></td>
+<td>每步重读权重的总访存字节数（BF16 取 <span class="arithmatex">\(b=2\)</span>）</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(d = \lceil L \cdot f \rceil\)</span></td>
+<td>延迟 <span class="arithmatex">\(L\)</span> 在控制频率 <span class="arithmatex">\(f\)</span> 下导致的过期步数</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
+<blockquote>
+<p>纯 Python 3.12（无外部重依赖）。代码在仓库本地 <code>inference-engines/solutions/chapter-code/ch01_why_multimodal_engine.py</code>，配套测试 <code>tests/test_ch01.py</code>，notebook 在 <code>notebooks/ch01_why_multimodal_engine.ipynb</code>。Mac 上直接能跑，不需要 GPU：</p>
+<p><code>bash  
+cd inference-engines/solutions/chapter-code  
+uv run python ch01_why_multimodal_engine.py   # 一步一步打印  
+uv run pytest tests/test_ch01.py</code></p>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一步 · 三段异构下限</td>
+<td><span class="arithmatex">\(T = \max(\text{FLOPs}/F,\; \text{Bytes}/B)\)</span></td>
+<td><code>stage_lower_bounds_ms(spec)</code></td>
+<td>ViT <code>6.14 ms</code>、VLM <code>48.00 ms</code>、Action <code>30.00 ms</code>、合计 <code>84.14 ms</code></td>
+</tr>
+<tr>
+<td>第二步 · 均值 vs p99</td>
+<td><span class="arithmatex">\(d = \lceil L \cdot f \rceil\)</span></td>
+<td><code>expired_steps(latency_ms, 50.0)</code></td>
+<td>120 ms → <code>6</code> 步；380 ms → <code>19</code> 步</td>
+</tr>
+<tr>
+<td>第三步 · GR00T 2 瀑布</td>
+<td>逐步降幅与累计提速</td>
+<td><code>analyze_groot2_waterfall(thor_data)</code></td>
+<td>TensorRT 省 <code>358.41 ms</code>（<code>60.1%</code>），总提速 <code>5.81×</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>关键几行</strong>：</p>
+<pre><code class="language-python">flops = 2.0 * (spec.params_b * 1e9) * spec.tokens * spec.steps       # 乘加系数 2 × 参数 × token × 步数
+bytes_read = (spec.params_b * 1e9) * spec.bytes_per_param * spec.steps  # 每步完整重读一次权重
+t_compute_ms = (flops / (effective_tflops * 1e12)) * 1e3             # 算力下限（毫秒）
+t_memory_ms = (bytes_read / (effective_bw_gbs * 1e9)) * 1e3          # 访存下限（毫秒）
+bottleneck = &quot;compute&quot; if t_compute_ms &gt;= t_memory_ms else &quot;memory&quot;  # 谁大谁说了算
+</code></pre>
+<p><strong>代码里才看得到的 3 件事</strong>：
+1. <code>stage_lower_bounds_ms</code> 故意省略了 Attention 二次项和 KV Cache 读写量，因为在 800 Token、batch = 1 时线性层权重读写占绝对大头；当上下文拉长到几万 Token（如长视频世界模型）时，必须把 KV 读写加进来（第 10、16 章会展开）；
+2. <code>expired_steps</code> 用 <code>math.ceil</code> 向上取整而不是四舍五入——只要延迟超过整数步哪怕 1 毫秒，当前控制周期就已经错过了，必须按更保守的下一步算；
+3. <code>analyze_groot2_waterfall</code> 算的是中位数（median）加速比，真机上车验收时必须对 p99 同样跑一遍瀑布对照。</p>
+<p><strong>自己改一改</strong>（不影响练习答案）：
+1. 把 <code>effective_bw_gbs</code> 从 <code>200</code> 改成 <code>600</code>（模拟高端桌面卡带宽），重跑第一步，看总下限降了多少、哪两段一动不动；
+2. 把 GR00T 2 的 <code>rtx5090</code> 列表 <code>[224.73, 183.66, 95.05, 90.01, 54.79, 38.40]</code> 喂进 <code>analyze_groot2_waterfall</code>，核对每一步的占比与 Thor 有什么不同。</p><nav class="pager"><span></span><a href="02-graph-ir-and-fusion.html">第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile →</a></nav>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:01-why-multimodal-engine">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>

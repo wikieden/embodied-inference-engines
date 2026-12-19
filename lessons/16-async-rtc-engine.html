@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎 · 具身智能与多模态推理引擎</title>
+<meta name="description" content="把推理压到了 160 ms，但在 50 Hz（20 ms 一步）的机器人上依然比控制周期慢了 8 倍！推理引擎怎么把这 160 ms 完全“藏”进动作块的执行窗口里？新旧动作块交接处为什么会剧烈抽搐，线性过渡与 RTC（Real-Time Chunking） 在引擎里又该怎么写？">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/16-async-rtc-engine.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="把推理压到了 160 ms，但在 50 Hz（20 ms 一步）的机器人上依然比控制周期慢了 8 倍！推理引擎怎么把这 160 ms 完全“藏”进动作块的执行窗口里？新旧动作块交接处为什么会剧烈抽搐，线性过渡与 RTC（Real-Time Chunking） 在引擎里又该怎么写？">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/16-async-rtc-engine.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="把推理压到了 160 ms，但在 50 Hz（20 ms 一步）的机器人上依然比控制周期慢了 8 倍！推理引擎怎么把这 160 ms 完全“藏”进动作块的执行窗口里？新旧动作块交接处为什么会剧烈抽搐，线性过渡与 RTC（Real-Time Chunking） 在引擎里又该怎么写？">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wikieden.github.io/embodied-inference-engines/lessons/16-async-rtc-engine.html#article","headline":"第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎","url":"https://wikieden.github.io/embodied-inference-engines/lessons/16-async-rtc-engine.html","description":"把推理压到了 160 ms，但在 50 Hz（20 ms 一步）的机器人上依然比控制周期慢了 8 倍！推理引擎怎么把这 160 ms 完全“藏”进动作块的执行窗口里？新旧动作块交接处为什么会剧烈抽搐，线性过渡与 RTC（Real-Time Chunking） 在引擎里又该怎么写？","inLanguage":"zh-CN","image":"https://wikieden.github.io/embodied-inference-engines/og.png","dateModified":"2026-12-18","author":{"@id":"https://wikieden.github.io/#person"},"publisher":{"@id":"https://wikieden.github.io/#person"},"isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"mainEntityOfPage":"https://wikieden.github.io/embodied-inference-engines/lessons/16-async-rtc-engine.html"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html" class="cur"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="16-rtc">第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎</h1><div class="run"><a class="btn" href="../animations/16-async-rtc-pipeline.html">▶ 打开本章可交互动画</a><a class="btn" href="https://colab.research.google.com/github/wikieden/embodied-inference-engines/blob/main/code/notebooks/ch16_async_rtc_engine.ipynb" target="_blank" rel="noopener">在 Colab 运行本章代码</a><a class="btn" href="../code/notebooks/ch16_async_rtc_engine.ipynb" download>下载 notebook</a><details><summary>本地运行</summary><pre><code>git clone https://github.com/wikieden/embodied-inference-engines
+cd embodied-inference-engines/code/notebooks
+pip install jupyterlab torch numpy
+jupyter lab ch16_async_rtc_engine.ipynb</code></pre><p>也可以下载后直接用 VS Code 打开 .ipynb 运行。需要 GPU 的章节在 Colab 里选「代码执行程序 → 更改运行时类型 → GPU」。</p></details></div>
+<blockquote>
+<p>本章回答：把推理压到了 160 ms，但在 50 Hz（20 ms 一步）的机器人上依然比控制周期慢了 8 倍！推理引擎怎么把这 160 ms 完全“藏”进动作块的执行窗口里？新旧动作块交接处为什么会剧烈抽搐，线性过渡与 <strong>RTC（Real-Time Chunking）</strong> 在引擎里又该怎么写？<br />
+讲解日期：2026-12-18 · 上一章：<a href="../lessons/15-dual-system-scheduling.html">第 15 章 高低频双系统调度</a> · 下一章：<a href="../lessons/17-cloud-edge-engine.html">第 17 章 端云协同推理架构</a><br />
+对应原文：<code>vla-deep-dive/notes/lessons/13-rtc.md</code>、<code>18-fast-inference.md</code>；<code>ai-infra-edge/notes/lessons/06-realtime-scheduling.md</code>；<code>gemini-robotics/notes/lessons/04-gr1-vla-architecture.md</code><br />
+本章缩写：RTC = Real-Time Chunking（实时 / 分块，用软遮罩修补法平滑衔接异步动作块）；FIFO = First-In First-Out（先进 / 先出队列）；WD = Watchdog（看门狗定时器）。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
+</blockquote>
+<h2 id="_1">讲解</h2>
+<h3 id="160-ms-2026-12-18">第一步：异步视野安全铁律——把 160 ms 延迟藏进动作块里（2026-12-18）</h3>
+<p><strong>类比：边吃碗里的饭，边让厨房炒下一盘菜，绝不吃完空碗才点菜。</strong> 如果等 50 步动作块走完才发起下一次推理（同步执行），机器人每走 1 秒就要原地僵死 160 ms！</p>
+<p><strong>异步流水线引擎</strong>的核心是提前发起下一次推理，并严格守住三条数字铁律（50 Hz 控制，<span class="arithmatex">\(\Delta t = 20\text{ ms}\)</span>）：
+1. <strong>计算过期步数 <span class="arithmatex">\(d\)</span></strong>：推理延迟 <span class="arithmatex">\(L = 160\text{ ms} \implies d = \lceil 0.16 \times 50 \rceil = \mathbf{8}\)</span> 步。新块送到机身时，前 8 步对应的时刻已经过去，<strong>必须直接丢弃，从第 <span class="arithmatex">\(d\)</span> 步对齐当下</strong>；
+2. <strong>视野覆盖铁律</strong>：设预测视野 <span class="arithmatex">\(H = 50\)</span> 步、每执行 <span class="arithmatex">\(R = 25\)</span> 步（500 ms）发起一次新推理、交接处留 <span class="arithmatex">\(M = 5\)</span> 步平滑过渡，必须满足：</p>
+<p>$<span class="arithmatex">\(H \ge d + R + M \implies 50 \ge 8 + 25 + 5 = \mathbf{38\text{ 步}}\)</span>$</p>
+<ol start="3">
+<li><strong>抗 p99 抖动安全余量</strong>：剩下的 <span class="arithmatex">\(50 - 38 = \mathbf{12\text{ 步}}\)</span>（<strong><code>240 ms</code></strong>）就是你的保命缓冲——哪怕某次推理 p99 突然抖到 <span class="arithmatex">\(160 + 240 = 400\text{ ms}\)</span>，控制器依然有动作可执行、绝不断粮！</li>
+</ol>
+<p><img alt="异步视野安全预算拆解" src="../figures/16-horizon-budget.png" />
+<em>图 16-2 · 50 步动作块预算拆解：过期 8 步 + 执行 25 步 + 平滑 5 步 = 38 步，留出 12 步（240 ms）专门吸收 p99 尾延迟抖动。</em></p>
+<hr />
+<h3 id="vs-rtc-2026-12-18">第二步：接缝防抽搐——线性混合 vs RTC 软遮罩引导（2026-12-18）</h3>
+<p>新块对齐当下后，因为看到了更近的相机画面，目标位置往往比旧块残余轨迹偏出几毫米。直接硬切会产生巨大的关节加速度尖峰（机械臂“抽搐”）：
+- <strong>例子</strong>：旧块剩余 3 步夹爪高度为 <code>[100, 102, 104] mm</code>，新块跳过前 <span class="arithmatex">\(d=8\)</span> 步后对应 <code>[112, 114, 116] mm</code>。
+  - <strong>硬切</strong>：单步直接从 100 跳到 112，跳变高达 <strong><code>12.0 mm</code></strong>；
+  - <strong><span class="arithmatex">\(M = 3\)</span> 步线性过渡</strong>（权重 <span class="arithmatex">\(w = 0.25, 0.50, 0.75\)</span>）：首步位置 <span class="arithmatex">\(0.75 \times 100 + 0.25 \times 112 = \mathbf{103.0\text{ mm}}\)</span>，单步仅走 <strong><code>3.0 mm</code></strong>，<strong>加速度尖峰立降 75%！</strong>
+- <strong>进阶方案：RTC（Real-Time Chunking）</strong>：线性混合在多峰场景下（旧块绕左、新块绕右）强行平均仍可能撞障。<strong>RTC</strong> 把旧块里已经不可逆的前 <span class="arithmatex">\(d\)</span> 步作为已知条件<strong>冻住</strong>，在 Flow Matching 去噪的每一步里用软遮罩引导（Inpainting Guidance）强迫新动作块从旧块尾巴<strong>自然生长出来</strong>，既平滑又不丢失多峰！</p>
+<p><img alt="异步动作块接缝硬切 vs 平滑过渡对比" src="../figures/16-rtc-blending.png" />
+<em>图 16-1 · 硬切交接产生 14 mm 剧烈阶跃；经 M=3 步平滑/RTC 过渡后轨迹丝滑汇入新块，彻底消除机械臂抖动。</em></p>
+<hr />
+<h3 id="2026-12-18">第三步：看门狗与超时降级——生产级异步引擎的最后防线（2026-12-18）</h3>
+<p><strong>场景代码</strong>（带过期步跳过、线性平滑与看门狗超时降级的异步执行器骨架）：</p>
+<pre><code class="language-python">import time
+
+class AsyncActionExecutor:
+    def __init__(self, blend_m: int = 3, watchdog_ms: float = 400.0):
+        self.queue, self.blend_m, self.watchdog_ms = [], blend_m, watchdog_ms
+        self.last_chunk_ts = time.monotonic()
+
+    def push_chunk(self, chunk: list[float], delay_steps: int) -&gt; None:
+        fresh = chunk[delay_steps:]                         # 1. 跳过过期 d 步对齐当下
+        m = min(self.blend_m, len(self.queue), len(fresh))
+        for k in range(m):                                  # 2. 交接处平滑过渡防抽搐
+            w = (k + 1) / (m + 1)
+            fresh[k] = (1.0 - w) * self.queue[k] + w * fresh[k]
+        self.queue = fresh
+        self.last_chunk_ts = time.monotonic()
+
+    def pop_action_50hz(self) -&gt; float | None:
+        if (time.monotonic() - self.last_chunk_ts) * 1000.0 &gt; self.watchdog_ms or not self.queue:
+            return None                                     # 3. 触发看门狗：底层进入阻尼减速急停！
+        return self.queue.pop(0)
+</code></pre>
+<p><strong>一句话</strong>：异步引擎用 <span class="arithmatex">\(H \ge d + R + M\)</span> 把延迟藏进视野，用 RTC/线性过渡抹平接缝，用看门狗兜底极端超时。</p>
+<hr />
+<h3 id="rtc-240-ms">动画演示：异步 RTC 流水线与 240 ms 抗抖动余量</h3>
+<p><img alt="异步推理与 RTC 平滑衔接" src="../animations/16-async-rtc-pipeline.gif" /></p>
+<p>可交互版：<a href="../animations/16-async-rtc-pipeline.html">animations/16-async-rtc-pipeline.html</a>（拖动<strong>端到端延迟 L（40–460 ms）</strong>，实时看安全余量何时跌破 0 导致断粮）</p>
+<hr />
+<h2 id="_2">练习与作答记录</h2>
+<p><strong>题 1</strong>（第一步 · 极限延迟）：在 <span class="arithmatex">\(H = 50, R = 25, M = 5, f = 50\text{ Hz}\)</span> 下，系统能容忍的极限单次 p99 延迟是多少毫秒？如果想把抗抖动余量再提高 200 ms，可以把重规划间隔 <span class="arithmatex">\(R\)</span> 从 25 步调成多少步？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 2</strong>（第二步 · 线性混合 vs RTC）：为什么在双臂绕过桌面上障碍物的多峰任务里，RTC（去噪期软遮罩引导）比简单的后处理线性加权更安全？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 3</strong>（第三步 · 看门狗动作）：当 <code>pop_action_50hz()</code> 返回 <code>None</code> 触发看门狗超时时，底层伺服应该立刻<strong>断电松闸</strong>，还是<strong>保持当前位姿并按最大减速度平滑停机</strong>？为什么？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<hr />
+<h2 id="_3">口诀</h2>
+<blockquote>
+<p>同步等完必僵死，异步提前把单下；<br />
+到货先砍过期步，视野余量抗尾差；<br />
+硬切接缝必抽搐，软遮平滑自然搭；<br />
+看门狗盯超时线，断粮之前稳刹车。</p>
+</blockquote>
+<hr />
+<h2 id="_4">本章复习卡片</h2>
+<p><a href="../review.html">IE46</a>、<a href="../review.html">IE47</a>、<a href="../review.html">IE48</a></p>
+<hr />
+<h2 id="_5">附录 · 延伸阅读</h2>
+<h3 id="_6">推荐阅读</h3>
+<table>
+<thead>
+<tr>
+<th>读什么</th>
+<th>读哪里</th>
+<th>读它为了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>★ VLA 从零到 π0 · 第 13 章 RTC</td>
+<td><code>vla-deep-dive/notes/lessons/13-rtc.md</code></td>
+<td>深入理解 RTC 软遮罩去噪引导公式</td>
+</tr>
+<tr>
+<td>机器人端侧推理 · 第 6 章</td>
+<td><code>ai-infra-edge/notes/lessons/06-realtime-scheduling.md</code></td>
+<td>对照异步触发比例 <span class="arithmatex">\(g\)</span> 与 p99 余量估算</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<blockquote>
+<p>代码在 <code>inference-engines/solutions/chapter-code/ch16_async_rtc_engine.py</code>，测试在 <code>tests/test_ch15_23.py</code>，notebook 在 <code>notebooks/ch16_async_rtc_engine.ipynb</code>。</p>
+</blockquote><nav class="pager"><a href="15-dual-system-scheduling.html">← 第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="17-cloud-edge-engine.html">第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信 →</a></nav>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:16-async-rtc-engine">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>

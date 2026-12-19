@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</title>
+<meta name="description" content="第 1 章看到，仅 + TensorRT base recipe 这一步就把 GR00T 2 在 Jetson Thor 上的延迟从 614.5 ms 砍到 256.1 ms（占总降幅 60.1%）。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/02-graph-ir-and-fusion.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile · 具身智能与多模态推理引擎">
+<meta property="og:description" content="第 1 章看到，仅 + TensorRT base recipe 这一步就把 GR00T 2 在 Jetson Thor 上的延迟从 614.5 ms 砍到 256.1 ms（占总降幅 60.1%）。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/02-graph-ir-and-fusion.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="第 1 章看到，仅 + TensorRT base recipe 这一步就把 GR00T 2 在 Jetson Thor 上的延迟从 614.5 ms 砍到 256.1 ms（占总降幅 60.1%）。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wikieden.github.io/embodied-inference-engines/lessons/02-graph-ir-and-fusion.html#article","headline":"第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile","url":"https://wikieden.github.io/embodied-inference-engines/lessons/02-graph-ir-and-fusion.html","description":"第 1 章看到，仅 + TensorRT base recipe 这一步就把 GR00T 2 在 Jetson Thor 上的延迟从 614.5 ms 砍到 256.1 ms（占总降幅 60.1%）。","inLanguage":"zh-CN","image":"https://wikieden.github.io/embodied-inference-engines/og.png","dateModified":"2026-12-18","author":{"@id":"https://wikieden.github.io/#person"},"publisher":{"@id":"https://wikieden.github.io/#person"},"isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"mainEntityOfPage":"https://wikieden.github.io/embodied-inference-engines/lessons/02-graph-ir-and-fusion.html"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html" class="cur"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="2-ir-pytorch-onnx-tensorrt-torchcompile">第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / <code>torch.compile</code></h1><div class="run"><a class="btn" href="../animations/02-graph-fusion.html">▶ 打开本章可交互动画</a><a class="btn" href="https://colab.research.google.com/github/wikieden/embodied-inference-engines/blob/main/code/notebooks/ch02_graph_ir_and_fusion.ipynb" target="_blank" rel="noopener">在 Colab 运行本章代码</a><a class="btn" href="../code/notebooks/ch02_graph_ir_and_fusion.ipynb" download>下载 notebook</a><details><summary>本地运行</summary><pre><code>git clone https://github.com/wikieden/embodied-inference-engines
+cd embodied-inference-engines/code/notebooks
+pip install jupyterlab torch numpy
+jupyter lab ch02_graph_ir_and_fusion.ipynb</code></pre><p>也可以下载后直接用 VS Code 打开 .ipynb 运行。需要 GPU 的章节在 Colab 里选「代码执行程序 → 更改运行时类型 → GPU」。</p></details></div>
+<blockquote>
+<p>本章回答：第 1 章看到，仅 <code>+ TensorRT base recipe</code> 这一步就把 GR00T 2 在 Jetson Thor 上的延迟从 614.5 ms 砍到 256.1 ms（占总降幅 60.1%）。编译器把 PyTorch 模型变成 <code>.engine</code> 文件时，在幕后到底改了什么？为什么“算子融合”能不改数学结果就凭空砍掉一半访存？<br />
+讲解日期：2026-12-18 · 上一章：<a href="../lessons/01-why-multimodal-engine.html">第 1 章 为什么需要专门的推理引擎</a> · 下一章：<a href="../lessons/03-runtime-cuda-graph.html">第 3 章 运行时零开销：CUDA Stream 与 CUDA Graph</a><br />
+对应原文：<code>llm-full-stack/materials/code/vllm/design/torch_compile.md</code>；<code>gr00t2/materials/text/gr00t2-whitepaper.txt</code> §4.6.1 L1427、L1450–L1456；关联基础见 <a href="https://wikieden.github.io/pytorch-inside-out/lessons/index.html">《PyTorch 从里到外》编译栈</a> 与 <a href="https://wikieden.github.io/ai-infra-from-constraints/lessons/27-fusion-flash.html">《从约束推导 AI Infra》第 27–28 章</a><br />
+本章缩写：IR = Intermediate Representation（中间 / 表示）；ONNX = Open Neural Network Exchange（开放 / 神经网络 / 交换格式）；FX = Functional Transformations（PyTorch 计算图追踪框架）；SRAM = Static Random-Access Memory（静态 / 随机 / 访问 / 存储器，GPU 片上高速缓存）；HBM = High Bandwidth Memory（高 / 带宽 / 显存）；RMSNorm = Root Mean Square Layer Normalization（均方根 / 层 / 归一化）；SiLU = Sigmoid Linear Unit（S 型 / 线性 / 单元）；TRT = TensorRT（Tensor / Runtime）。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
+</blockquote>
+<h2 id="_1">讲解</h2>
+<h3 id="ir2026-12-18">第一步：为什么模型代码不能直接跑，必须先降成“计算图 IR”？（2026-12-18）</h3>
+<p><strong>类比：手写菜谱 vs 标准工序流程图。</strong> PyTorch Eager 代码里混着 <code>if/else</code>、Python 循环、日志打印和动态张量拼接——GPU 根本看不懂 Python，只能被动等 Python 解释器“走一步、喊一声、算一个算子”。</p>
+<p>要让推理编译器（TensorRT、ONNX Runtime、<code>torch.compile</code> / TorchInductor）做全局优化，第一步必须是<strong>把动态 Python 代码冻结成一张纯数据流的有向无环图——计算图中间表示（IR）</strong>：
+- <strong>节点（Node）</strong>：纯数学算子（<code>MatMul</code>、<code>Add</code>、<code>RMSNorm</code>、<code>Conv2d</code>）；
+- <strong>边（Edge）</strong>：带有明确形状（Shape）、数据类型（BF16 / FP8）和内存布局（NCHW / NHWC）的张量。</p>
+<p>一旦变成静态 IR，编译器就能一眼看穿整张图，立刻干三件“零代价白赚”的清理：
+1. <strong>常量折叠（Constant Folding）</strong>：把推理期不变的权重缩放、位置编码表（RoPE cos/sin）在编译期直接算死成常量；
+2. <strong>死代码消除（Dead Code Elimination）</strong>：删掉训练期残留的 Dropout、辅助损失分支和无用转置；
+3. <strong>布局统一（Layout Propagation）</strong>：避免在卷积（偏好 NHWC）和线性层之间来回做无意义的 <code>Transpose</code>。</p>
+<p><strong>一句话</strong>：计算图 IR 把“逐行执行的 Python 脚本”变成“全局可见的数据流地图”，后面的融合与挑核才有了施展空间。</p>
+<hr />
+<h3 id="operator-fusion-571-2026-12-18">第二步：算子融合（Operator Fusion）——为什么合体就能砍掉 57.1% 访存？（2026-12-18）</h3>
+<p><strong>类比：把菜端回冰箱再拿出来炒。</strong> GPU 的片外显存（HBM）容量大但慢（带宽几百 GB/s），片上寄存器和 SRAM 极小但快几十倍（十几 TB/s）。在未融合的 Eager 模式下，每算完一个逐元素或归约小算子，GPU 就把结果写回 HBM，下一个算子再从 HBM 读回来——<strong>90% 的时间全浪费在来回搬运中间张量上！</strong></p>
+<p>把单张量体积记为 <span class="arithmatex">\(V = B \cdot L \cdot D \cdot b\)</span>（<span class="arithmatex">\(B\)</span> 批大小、<span class="arithmatex">\(L\)</span> 序列长度、<span class="arithmatex">\(D\)</span> 隐藏维度、<span class="arithmatex">\(b\)</span> 单元素字节数）。考察 Transformer 里最常见的一串连续小算子：<code>Add（残差加）→ RMSNorm → SiLU</code>：</p>
+<ul>
+<li><strong>未融合（3 个独立 Kernel）</strong>：
+  1. <code>Add</code>：从 HBM 读 <span class="arithmatex">\(x, r\)</span>，写回 <span class="arithmatex">\(y_1\)</span>（3 次）；
+  2. <code>RMSNorm</code>：从 HBM 读 <span class="arithmatex">\(y_1\)</span>，写回 <span class="arithmatex">\(y_2\)</span>（2 次）；
+  3. <code>SiLU</code>：从 HBM 读 <span class="arithmatex">\(y_2\)</span>，写回 <span class="arithmatex">\(y_3\)</span>（2 次）。
+  合计 HBM 搬运量：</li>
+</ul>
+<p>$<span class="arithmatex">\(M_{\text{unfused}} = 7 \cdot V\)</span>$</p>
+<ul>
+<li><strong>融合后（1 个 Fused Kernel）</strong>：只从 HBM 读入 <span class="arithmatex">\(x, r\)</span>，在片上寄存器 / SRAM 里一口气算完 <code>Add → RMSNorm → SiLU</code>，最后只把 <span class="arithmatex">\(y_3\)</span> 写回 HBM 一次：</li>
+</ul>
+<p>$<span class="arithmatex">\(M_{\text{fused}} = 3 \cdot V, \qquad \text{节省比例} = \frac{7 - 3}{7} = 57.1\%\)</span>$</p>
+<p><strong>例子</strong>（小数字验证）：取具身 VLM 典型形状 <span class="arithmatex">\(B = 1, L = 800, D = 2048\)</span>，BF16（<span class="arithmatex">\(b = 2\text{ B}\)</span>）：
+- 单张量体积 <span class="arithmatex">\(V = 1 \times 800 \times 2048 \times 2 = 3{,}276{,}800\text{ B} \approx \mathbf{3.28\text{ MB}}\)</span>；
+- 未融合 HBM 搬运：<span class="arithmatex">\(7 \times 3.2768 = \mathbf{22.94\text{ MB}}\)</span>；
+- 融合后 HBM 搬运：<span class="arithmatex">\(3 \times 3.2768 = \mathbf{9.83\text{ MB}}\)</span>——<strong>直接砍掉 13.11 MB（57.1%），带宽等价提速 <span class="arithmatex">\(2.33\times\)</span></strong>，而且数学结果完全一致！</p>
+<p><img alt="算子融合前后 HBM 访存对比" src="../figures/02-fusion-hbm.png" />
+<em>图 2-1 · 左：连续 3 个小算子融合后，HBM 访问从 7 次（22.94 MB）降为 3 次（9.83 MB）；右：中间张量 <span class="arithmatex">\(y_1, y_2\)</span> 不再落地 HBM，直接在片上 SRAM 接力。</em></p>
+<p><strong>一句话</strong>：算子融合不减少一次加减乘除，却把中间张量锁在片上高速缓存里，直接砍掉一半以上的 HBM 搬运。</p>
+<blockquote>
+<p>[!WARNING]<br />
+<strong>精度与训推一致性预警（融合改写舍入点 + 累加器溢出）</strong>：<br />
+1. <strong>舍入点变化导致训推微小分叉</strong>：未融合的训练图里，<code>Add</code> 的输出会先被截断成 BF16 写回 HBM，再被 <code>RMSNorm</code> 读入；融合后 <code>Add</code> 结果直接以 FP32 留在寄存器里进入 <code>RMSNorm</code>。虽然单步数值更准，却会让推理融合核与训练非融合算子产生微小差异——在 RL 后训练（GRPO/PPO）里，这种差异会累积成 Train–Infer Mismatch（详拆见第 13 章）。<br />
+2. <strong>归约累加器必须守住 FP32</strong>：<code>RMSNorm</code> 内部要算 <span class="arithmatex">\(\sum_{i=1}^{D} x_i^2\)</span>，如果编译器为了提速把平方和累加器错降成 FP16（上限仅 65504），大激活下会瞬间溢出成 <code>NaN</code>（详拆见第 12–13 章）。</p>
+</blockquote>
+<hr />
+<h3 id="shape-bucketing2026-12-18">第三步：动态形状分桶（Shape Bucketing）——为什么编译器讨厌“变长输入”？（2026-12-18）</h3>
+<p><strong>类比：提前裁好的四套标准尺码西装（S / M / L / XL）。</strong> TensorRT 和 <code>torch.compile</code> 想要挑出最快的矩阵分块（Tiling）内核并录制 CUDA Graph（第 3 章），就必须提前知道张量的精确形状。但在多模态具身任务里，视觉 Token 数（比如单相机 vs 三相机）或文本指令长度每轮可能略有变化。</p>
+<p>如果每次长度变 1 个 Token 就重新触发一次 JIT 编译（耗时几秒到几十秒），机器人当场卡死。工业界通用的解法是<strong>静态分桶（Shape Bucketing）</strong>：提前挑几档固定尺寸（例如 <code>[256, 512, 768, 1024]</code>），运行时把实际长度 <span class="arithmatex">\(N\)</span> 向上补零（padding）到最近的桶 <span class="arithmatex">\(B_k \ge N\)</span>：</p>
+<div class="arithmatex">\[\text{补零浪费率} = \frac{B_k - N}{B_k}\]</div>
+<p><strong>例子</strong>：分桶 <code>[256, 512, 768, 1024]</code>，当实际输入 <span class="arithmatex">\(N = 600\)</span> Token 时，向上落入 <code>768</code> 桶，补零浪费比例 <span class="arithmatex">\((768 - 600)/768 = \mathbf{21.9\%}\)</span>。看似多算了 21.9%，但换来了<strong>零重编译毛刺 + 静态融合最优核 + CUDA Graph 重放</strong>，整体比动态回退 Eager 快 3 倍以上！</p>
+<p><img alt="静态图分桶浪费率曲线" src="../figures/02-shape-bucketing.png" />
+<em>图 2-2 · 4 档静态分桶 <code>[256, 512, 768, 1024]</code> 下的补零浪费率曲线；分桶越密浪费越小，但显存里要常驻的编译引擎/图副本越多。</em></p>
+<p><strong>场景代码</strong>（真实项目中把 PyTorch 模块导出 ONNX 并交由 TensorRT 带 Optimization Profile 编译成静态引擎）：</p>
+<pre><code class="language-python">import torch
+
+# 1. 导出静态/分桶友好的 ONNX 计算图 IR（opset 17+ 支持标准融合模式）
+torch.onnx.export(
+    action_expert.eval(),
+    (dummy_noise, dummy_kv),
+    &quot;action_expert.onnx&quot;,
+    opset_version=18,
+    input_names=[&quot;noise&quot;, &quot;frozen_kv&quot;],
+    output_names=[&quot;velocity&quot;],
+    dynamic_axes={&quot;frozen_kv&quot;: {2: &quot;prefix_len&quot;}},  # 仅对变长维声明动态轴
+)
+# 2. 在目标机（如 Jetson Thor）上用 trtexec 编译并绑定分桶范围（min/opt/max）
+# trtexec --onnx=action_expert.onnx --saveEngine=action_expert_fp16.engine \
+#   --fp16 --minShapes=frozen_kv:1x8x256x128 \
+#   --optShapes=frozen_kv:1x8x768x128 --maxShapes=frozen_kv:1x8x1024x128
+</code></pre>
+<p><strong>一句话</strong>：用少量可控的补零分桶换取 100% 静态图编译，是具身引擎消灭 p99 编译抖动的必经之路。</p>
+<hr />
+<h3 id="57-hbm">动画演示：算子融合如何砍掉 57% HBM 搬运</h3>
+<p><img alt="算子融合与 HBM 显存搬运" src="../animations/02-graph-fusion.gif" /></p>
+<p>可交互版：<a href="../animations/02-graph-fusion.html">animations/02-graph-fusion.html</a>（拖动<strong>序列长度 L 滑块 200–1600</strong>，看融合前后 HBM 搬运量对比）</p>
+<p><strong>怎么看</strong>：
+1. 第 1–3 步展示未融合时 <code>Add / RMSNorm / SiLU</code> 依次往返 HBM，累计搬运 7 份张量（22.94 MB）；
+2. 第 4–5 步展示融合后中间张量留在片上 SRAM，仅搬运 3 份（9.83 MB），省 57.1%。</p>
+<hr />
+<h2 id="_2">练习与作答记录</h2>
+<p><strong>题 1</strong>（第二步 · 算子融合）：假设我们把 <code>Add → RMSNorm → Linear(权重独立) → SiLU</code> 中的后两步（<code>Linear + SiLU</code>）也做尾融合（epilogue fusion），把 SiLU 直接塞进矩阵乘的输出写回阶段，那么相比 <code>Linear</code> 和 <code>SiLU</code> 分开跑，每次能省下几次输出张量 <span class="arithmatex">\(V\)</span> 的 HBM 访问？如果 <span class="arithmatex">\(V = 3.28\text{ MB}\)</span>，单层省多少 MB？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 2</strong>（第三步 · 分桶权衡）：如果把分桶从 4 档 <code>[256, 512, 768, 1024]</code> 加密到 8 档（步长 128：<code>128, 256, ..., 1024</code>），当输入 <span class="arithmatex">\(N = 600\)</span> 时，补零浪费率从 21.9% 降到多少？代价是什么？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 3</strong>（实战陷阱）：为什么在电脑 RTX 4090 上用 <code>trtexec</code> 编译出来的 <code>.engine</code> 文件，拷贝到 Jetson Thor 上直接加载会报错？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<hr />
+<h2 id="_3">口诀</h2>
+<blockquote>
+<p>动态脚本冻结图，常量折叠删废路；<br />
+算子融合留片上，七次访存砍成三；<br />
+变长输入怕重编，静态分桶补零换；<br />
+引擎认卡不认人，目标真机现场编。</p>
+</blockquote>
+<hr />
+<h2 id="_4">本章复习卡片</h2>
+<p><a href="../review.html">IE04</a>、<a href="../review.html">IE05</a>、<a href="../review.html">IE06</a></p>
+<hr />
+<h2 id="_5">附录 · 延伸阅读</h2>
+<h3 id="_6">推荐阅读</h3>
+<table>
+<thead>
+<tr>
+<th>读什么</th>
+<th>读哪里</th>
+<th>读它为了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>★ vLLM <code>torch.compile</code> 设计文档</td>
+<td><code>llm-full-stack/materials/code/vllm/design/torch_compile.md</code></td>
+<td>看生产级 LLM 引擎如何把动态注意力与静态编译分段结合</td>
+</tr>
+<tr>
+<td>★ 从约束推导 AI Infra · 第 27–28 章</td>
+<td><code>ai-infra/notes/lessons/27-fusion-flash.md</code>、<code>28-compiler.md</code></td>
+<td>深入了解融合、双缓冲与编译器调度的底层原理</td>
+</tr>
+<tr>
+<td>GR00T 2 白皮书 · §4.6.1</td>
+<td><code>gr00t2/materials/text/gr00t2-whitepaper.txt</code> L1427、L1450–L1456</td>
+<td>核对 TensorRT 基础配方为何贡献 60% 延迟降幅</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>算术强度提升</strong>：融合把 <span class="arithmatex">\(k\)</span> 个逐元素算子的中间读写全部吸收在片上 SRAM 中，总 FLOPs 不变而总 HBM Bytes 大幅下降，从而把算子从带宽受限区往计算受限区推近。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(V = B \cdot L \cdot D \cdot b\)</span></td>
+<td>单个激活张量的字节体积</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\text{节省比例} = (M_{\text{unfused}} - M_{\text{fused}}) / M_{\text{unfused}}\)</span></td>
+<td>算子融合节省的 HBM 访存比例</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\text{浪费率} = (B_k - N) / B_k\)</span></td>
+<td>静态分桶向上补零的计算浪费比例</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
+<blockquote>
+<p>代码在 <code>inference-engines/solutions/chapter-code/ch02_graph_ir_and_fusion.py</code>，测试在 <code>tests/test_ch02_08.py</code>，notebook 在 <code>notebooks/ch02_graph_ir_and_fusion.ipynb</code>。</p>
+<p><code>bash  
+cd inference-engines/solutions/chapter-code  
+uv run python ch02_graph_ir_and_fusion.py  
+uv run pytest tests/test_ch02_08.py -k ch02</code></p>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第二步 · 算子融合</td>
+<td><span class="arithmatex">\(7V \to 3V\)</span></td>
+<td><code>fusion_hbm_bytes_mb()</code></td>
+<td><code>22.94 MB → 9.83 MB</code>（省 <code>57.1%</code>，<code>2.33×</code>）</td>
+</tr>
+<tr>
+<td>第三步 · 静态分桶</td>
+<td><span class="arithmatex">\((B_k - N)/B_k\)</span></td>
+<td><code>shape_bucket_waste(600, ...)</code></td>
+<td>落入 <code>768</code> 桶，浪费 <code>21.9%</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：把 <code>hidden</code> 改成 <code>4096</code>（7B 级模型维度），重跑看单层融合省下的绝对 MB 数翻了几倍。</p><nav class="pager"><a href="01-why-multimodal-engine.html">← 第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="03-runtime-cuda-graph.html">第 3 章 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池 →</a></nav>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:02-graph-ir-and-fusion">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>
