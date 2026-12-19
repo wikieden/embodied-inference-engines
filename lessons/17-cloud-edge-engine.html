@@ -143,8 +143,10 @@ jupyter lab ch17_cloud_edge_engine.ipynb</code></pre><p>也可以下载后直接
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="p99-2026-12-18">第一步：三条端云路线的延迟真相——均值骗人，p99 才见真章（2026-12-18）</h3>
-<p><strong>类比：叫外卖（公有云）、楼下食堂（局域网边缘机房）和自己冰箱速食（全端侧兜底）。</strong></p>
-<p>对比三种真实具身部署架构（均含 <code>20 ms</code> 端侧动作解码）：</p>
+<p><strong>类比：叫外卖（公有云）、楼下食堂（局域网边缘机房）和自己冰箱速食（全端侧兜底）。</strong> 外卖平时 25 分钟送到，但一到暴雨天就能拖 90 分钟；机器人真机控制最怕的就是“平时很顺、偶发 1 秒卡死”。</p>
+<p>Google 在 <strong>Gemini Robotics 1.0</strong> 里首次验证了 Split VLA 架构：把蒸馏后的 VLM 主干放在云端 TPU（单次推理 <code>&lt; 160 ms</code>），把高频动作解码器放在机器人端侧（<code>20 ms</code>，支撑 50 Hz 闭环），端到端平均延迟 <code>~250 ms</code>。但如果你把这套架构直接搬到工厂 Wi-Fi 或移动机器人上，必须把<strong>整条串联链路的均值与 p99</strong> 算清楚：</p>
+<div class="arithmatex">\[L_{\text{e2e}} = T_{\text{encode}} + T_{\text{net, up}} + T_{\text{cloud}} + T_{\text{net, down}} + T_{\text{edge}} \approx T_{\text{cloud}} + \text{RTT} + T_{\text{edge}}\]</div>
+<p>对比三条真实具身部署路线（均含 <code>20 ms</code> 端侧动作解码）：</p>
 <table>
 <thead>
 <tr>
@@ -152,7 +154,8 @@ jupyter lab ch17_cloud_edge_engine.ipynb</code></pre><p>也可以下载后直接
 <th>组成拆解（主干 + 网络 RTT + 端侧）</th>
 <th>均值延迟</th>
 <th>p99 尾延迟</th>
-<th>适用场景</th>
+<th>为什么 p99 差这么多？</th>
+<th>最佳适用场景</th>
 </tr>
 </thead>
 <tbody>
@@ -160,66 +163,120 @@ jupyter lab ch17_cloud_edge_engine.ipynb</code></pre><p>也可以下载后直接
 <td><strong>① 公有云 Split VLA</strong>（GR 1.0 范式）</td>
 <td>云端 TPU <code>160</code> + 公网 RTT <code>70</code> + 端侧 <code>20</code></td>
 <td><strong>250 ms</strong></td>
-<td><strong>900 ms</strong>（Wi-Fi 抖动/切 AP）</td>
-<td>固定工位研发演示、长尾开放泛化</td>
+<td><strong>900 ms</strong></td>
+<td>Wi-Fi 漫游切 AP（300–500 ms）、公网路由拥塞、TCP 丢包重传</td>
+<td>固定有线工位演示、需要百亿级泛化的开放长尾任务</td>
 </tr>
 <tr>
 <td><strong>② 局域网 Edge Server</strong>（桌边 5090 / 机房）</td>
 <td>边缘 5090 <code>35</code> + 局域网 <code>3</code> + 端侧 <code>20</code></td>
 <td><strong>58 ms</strong></td>
 <td><strong>75 ms</strong></td>
-<td><strong>工厂产线与实验室最佳甜点！</strong></td>
+<td>万兆有线或专网 Wi-Fi 6E，无公网跳数，抖动 &lt; 15 ms</td>
+<td><strong>工厂产线、实验室固定工位最佳甜点！</strong></td>
 </tr>
 <tr>
 <td><strong>③ 全端侧兜底小模型</strong>（Jetson Thor 本地）</td>
 <td>机载 3B <code>85</code> + 网络 <code>0</code> + 端侧 <code>20</code></td>
 <td><strong>105 ms</strong></td>
-<td><strong>115 ms</strong>（断网零影响）</td>
-<td>移动机器人、户外/断网热备兜底</td>
+<td><strong>115 ms</strong></td>
+<td>零网络依赖，p99 仅来自本机显存/温度微抖</td>
+<td>移动机器人、户外无网环境、以及所有云边架构的<strong>热备兜底</strong></td>
 </tr>
 </tbody>
 </table>
+<p><strong>注意一个反直觉的算账细节</strong>：公有云均值 <code>250 ms</code> 在 50 Hz 下对应过期步数 <span class="arithmatex">\(d = 13\)</span> 步，看着还能靠第 16 章的 50 步动作块兜住；但一旦 p99 飙到 <code>900 ms</code>，过期步数瞬间冲到 <span class="arithmatex">\(d = 45\)</span> 步，<strong>直接打穿整个 50 步视野，导致机械臂彻底断粮停顿！</strong> 这也是为什么 Google 发布云端 GR 1.0 后，紧接着就推出全本地运行的 <strong>Gemini Robotics On-Device</strong>。</p>
 <p><img alt="三种端云路线均值与 p99 延迟对比" src="../figures/17-cloud-edge-latency.png" />
 <em>图 17-1 · 公有云均值 250 ms 看起来可用，但 p99 一抖就飙到 900 ms；局域网 Edge Server 与全端侧兜底才是生产级稳态方案。</em></p>
+<p><strong>一句话</strong>：选端云架构绝不能只看均值——公有云的 p99 重尾延迟会击穿控制视野，生产落地必须以局域网 Edge Server 或全端侧兜底为基本盘。</p>
 <hr />
-<h3 id="2026-12-18">第二步：通信协议与中间接口选型——传图像、传潜向量还是传子指令？（2026-12-18）</h3>
-<ol>
-<li><strong>传输协议</strong>：
-   - <strong>上行多路视频流</strong>：用 <strong>WebRTC / H.265 硬件编码</strong>（或局域网内 <strong>Zenoh / gRPC 流式压缩 JPEG</strong>），绝不能传未压缩原始 RGB；
-   - <strong>下行控制意图 / 动作块</strong>：用 <strong>gRPC 双向流 / Zenoh</strong>（禁用 Nagle 算法 <code>TCP_NODELAY</code>，或用 UDP/QUIC 防队头阻塞）。</li>
-<li><strong>切分接口权衡</strong>：
-   - <strong>传全量 KV Cache</strong>（45+ MB）：只适合同机房 RDMA，无线网绝对传不动；
-   - <strong>传压缩潜向量 / Action Tokens</strong>（几 KB）：带宽极省，但<strong>云端主干与端侧解码器版本强耦合</strong>，升级必须全车队同步；
-   - <strong>传自然语言子指令 + 空间坐标</strong>（Gemini ER 编排范式）：彻底解耦、带宽几乎为 0，由端侧小 VLA 独立闭环。</li>
-</ol>
+<h3 id="2026-12-18">第二步：切分点与通信协议选型——传图像、传潜向量还是传子指令？（2026-12-18）</h3>
+<p>决定拆成“云 + 端”后，工程师面临两个核心架构决策：<strong>切在哪里（带宽与耦合账）</strong>，以及<strong>怎么传（协议与队头阻塞账）</strong>。</p>
+<h4 id="1">1. 三种切分接口的带宽与耦合对比</h4>
+<p>假设机器人装有 3 路 <code>640×480</code> RGB 相机（30 FPS），如果直接传未压缩原始 RGB，上行带宽高达 <span class="arithmatex">\(3 \times 640 \times 480 \times 3 \times 30 \times 8 \approx \mathbf{663\text{ Mbps}}\)</span>，一条普通 Wi-Fi 直接瘫痪！所以上行必须先做硬件编解码（Jetson NVENC H.265 / JPEG，压到 <code>6–15 Mbps</code>）。而下行回传给机器人的接口有三种主流切分点：</p>
+<table>
+<thead>
+<tr>
+<th>切分点（下行内容）</th>
+<th>单次载荷大小</th>
+<th>升级耦合度</th>
+<th>典型延迟开销</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A. 传全量 VLM KV Cache</strong></td>
+<td><strong>45–120 MB</strong>（3B–7B）</td>
+<td>极高（同权重同量化）</td>
+<td>1 Gbps 局域网也要 <strong>360–960 ms</strong>！</td>
+<td><strong>仅限同机房 RDMA（100 Gbps+）</strong>，无线网绝对传不动</td>
+</tr>
+<tr>
+<td><strong>B. 传压缩潜向量 / Action Tokens</strong>（GR 1.0 Split VLA）</td>
+<td><strong>4–32 KB</strong></td>
+<td>高（云端主干与端侧解码器版本强绑定，升级需全车队同步）</td>
+<td>局域网 &lt; 1 ms，公网仅受 RTT 影响</td>
+<td>单一厂商全栈闭环、追求极致端到端联合训练精度</td>
+</tr>
+<tr>
+<td><strong>C. 传自然语言子指令 + 2D/3D 关键点</strong>（Gemini ER 编排）</td>
+<td><strong>&lt; 1 KB</strong>（纯 JSON）</td>
+<td><strong>完全解耦</strong>（云端换模型端侧零改动）</td>
+<td>几乎为 0</td>
+<td>多机型车队、高低频双系统、需要高频独立迭代</td>
+</tr>
+</tbody>
+</table>
+<h4 id="2-tcp">2. 为什么机器人控制流怕 TCP 队头阻塞？</h4>
+<p>在无线 Wi-Fi 存在哪怕 <strong>1% 丢包率</strong>的真实车间里，普通 HTTP/REST（基于 TCP）会触发<strong>队头阻塞（Head-of-Line Blocking, HoL）</strong>：第 10 帧丢了一个包，TCP 协议栈会死死扣住后面已经到达的第 11、12、13 帧不交给你，非要等 200 ms 后重传完第 10 帧才一起放行——可对机器人来说，200 ms 前的旧画面和旧动作早已毫无价值！</p>
+<p><strong>工程通信协议黄金组合</strong>：
+- <strong>上行多路视频流</strong>：用 <strong>WebRTC（UDP + 硬件 H.265）</strong> 或局域网 <strong>Zenoh / DDS（Best-Effort 模式，丢旧留新）</strong>；
+- <strong>下行控制意图 / 动作块</strong>：用 <strong>Zenoh / QUIC</strong>（无队头阻塞），或至少在 <strong>gRPC 双向流</strong>上强制开启 <code>TCP_NODELAY</code>（禁用 Nagle 算法，省掉 40 ms 攒包延迟）并附带单调序号，收到旧序号直接丢弃。</p>
+<p><strong>一句话</strong>：上行视频硬编压缩、下行按场景选潜向量或子指令，通信协议坚持“丢旧留新、禁用队头阻塞”，绝不用原始 RGB 或同步 HTTP 轮询。</p>
 <hr />
 <h3 id="300-ms-2026-12-18">第三步：断网看门狗状态机——300 ms 无心跳自动切换本地兜底（2026-12-18）</h3>
+<p><strong>类比：飞机的自动驾驶与机长手动接管——只要仪表盘信号中断超过 300 毫秒，绝不原地等信号恢复，立刻无感切回机载备用系统接管飞行。</strong></p>
+<p>生产级端云架构必须是一个<strong>三态有限状态机（FSM）</strong>：
+1. <strong><code>CLOUD_EDGE</code>（正常协同态）</strong>：云端/边缘服务器按 2–5 Hz 推送动作块或子指令，本地 3B 兜底模型处于<strong>显存常驻热备（Warm Standby）</strong>——权重已经加载在 Jetson 显存里、CUDA Graph 已经捕获完毕，平时不占算力，但随叫随到（切换延迟 &lt; 5 ms，绝不是临时从硬盘加载！）；
+2. <strong><code>LOCAL_FALLBACK</code>（本地降级态）</strong>：一旦距上次收到云端心跳超过 <strong><code>300 ms</code></strong>（或连续 3 次 RTT 超过安全阈值），看门狗立刻切入本地 3B 兜底模型继续推动作块，并<strong>必须经过第 16 章的 <span class="arithmatex">\(M\)</span> 步接缝平滑 / RTC</strong>，防止切换瞬间机械臂抽搐；同时后台继续探测云端心跳，恢复后设置 <strong>2 秒滞回窗口（Hysteresis）</strong> 稳定再切回云端，防止网络抖动导致“乒乓反复横跳”；
+3. <strong><code>SAFE_STOP</code>（安全阻尼停机态）</strong>：万一本地兜底模型也超时或队列彻底见底，立刻交由底层 500 Hz 伺服按最大减速度阻尼停机并锁住当前位姿。</p>
 <p><img alt="端云双流看门狗有限状态机" src="../figures/17-failover-fsm.png" />
 <em>图 17-2 · 生产级端云三态机：正常云边协同 ↔ 心跳超时 300 ms 无缝降级本地 3B 小模型 → 极端故障安全阻尼停机。</em></p>
-<p><strong>场景代码</strong>（端侧 50 Hz 控制节点里的“云端异步流 + 300 ms 看门狗热切本地 3B 兜底”状态机）：</p>
+<p><strong>场景代码</strong>（端侧 50 Hz 控制节点里的“云端异步流 + 300 ms 看门狗热切本地 3B 兜底 + 恢复滞回防抖”状态机）：</p>
 <pre><code class="language-python">import time
 
 class CloudEdgeFailoverController:
-    def __init__(self, local_fallback_policy, watchdog_ms: float = 300.0):
-        self.local_policy = local_fallback_policy
-        self.watchdog_ms = watchdog_ms
+    def __init__(self, local_fallback_policy, watchdog_ms: float = 300.0, recover_hold_s: float = 2.0):
+        self.local_policy = local_fallback_policy          # 权重常驻显存 + CUDA Graph 热备
+        self.watchdog_ms, self.recover_hold_s = watchdog_ms, recover_hold_s
         self.last_cloud_ts = time.monotonic()
+        self.healthy_since: float | None = None
         self.mode = &quot;CLOUD_EDGE&quot;
 
-    def on_cloud_chunk(self, chunk: list[float], exec_buf) -&gt; None:
-        self.last_cloud_ts = time.monotonic()
-        self.mode = &quot;CLOUD_EDGE&quot;
-        exec_buf.push_chunk(chunk, delay_steps=8)          # 云端健康：正常接管
+    def on_cloud_chunk(self, chunk: list[float], obs_ts: float, exec_buf) -&gt; None:
+        now = time.monotonic()
+        self.last_cloud_ts = now
+        if self.mode == &quot;LOCAL_FALLBACK&quot;:                  # 滞回防抖：云端连续稳定 2 秒才切回
+            self.healthy_since = self.healthy_since or now
+            if now - self.healthy_since &lt; self.recover_hold_s:
+                return
+            self.mode = &quot;CLOUD_EDGE&quot;
+        exec_buf.push_chunk(chunk, obs_ts)                 # 内部自动扣除过期步 + M 步平滑
 
-    def step_50hz(self, obs, exec_buf) -&gt; float | None:
+    def step_50hz(self, obs, obs_ts: float, exec_buf) -&gt; float | None:
         elapsed_ms = (time.monotonic() - self.last_cloud_ts) * 1000.0
-        if elapsed_ms &gt; self.watchdog_ms:                  # 超过 300 ms 无心跳：立刻降级！
+        if elapsed_ms &gt; self.watchdog_ms:                  # 超过 300 ms 无心跳：立刻热切本地！
             self.mode = &quot;LOCAL_FALLBACK&quot;
+            self.healthy_since = None
             local_chunk = self.local_policy.infer_fast(obs)
-            exec_buf.push_chunk(local_chunk, delay_steps=2)
-        return exec_buf.pop_action_50hz()                  # 极端故障返回 None → 底层阻尼急停
+            exec_buf.push_chunk(local_chunk, obs_ts)       # 经同一平滑缓冲无缝接管，防抽搐
+        cmd = exec_buf.pop_action_50hz()
+        if cmd is None:
+            self.mode = &quot;SAFE_STOP&quot;                        # 极端双故障 → 底层阻尼急停
+        return cmd
 </code></pre>
-<p><strong>一句话</strong>：生产落地别赌公有云网络不抖动——用“局域网边缘大底座 + 端侧 3B 热备兜底 + 300 ms 看门狗状态机”，才能既拿大模型上限，又保真机安全下限。</p>
+<p><strong>一句话</strong>：生产落地别赌公有云网络不抖动——用“局域网边缘大底座 + 显存热备 3B 本地兜底 + 300 ms 看门狗滞回状态机”，才能既拿大模型上限，又保真机安全下限。</p>
 <hr />
 <h3 id="300-ms">动画演示：端云三路线对比与 300 ms 断网看门狗</h3>
 <p><img alt="端云协同双流与断网看门狗" src="../animations/17-cloud-edge-dual-stream.gif" /></p>

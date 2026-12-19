@@ -151,20 +151,24 @@ jupyter lab ch05_vision_encoder_pipeline.ipynb</code></pre><p>也可以下载后
 - <strong>正确引擎写法（GPU 融合预处理）</strong>：相机驱动直接把原始 <code>uint8</code> 帧写进 <strong>Pinned Memory</strong>，通过异步 DMA 一口气传进 GPU（PCIe 4.0 x8 有效带宽约 <code>10 GB/s</code>），再用 <strong>1 个融合 CUDA/Triton Kernel（或 CV-CUDA）</strong> 并行把 3 路图的 Resize + Normalize + 类型转换 + HWC→CHW 一次干完：</p>
 <div class="arithmatex">\[T_{\text{gpu\_pre}} = \frac{M_{\text{raw}}}{B_{\text{pcie}}} + t_{\text{fused\_kernel}}\]</div>
 <p><strong>例子</strong>：<span class="arithmatex">\(M_{\text{raw}} = 2.76\text{ MB}\)</span>，<span class="arithmatex">\(B_{\text{pcie}} = 10\text{ GB/s}\)</span>，<span class="arithmatex">\(t_{\text{fused\_kernel}} = 0.35\text{ ms}\)</span>：
-- H2D 拷贝：<span class="arithmatex">\(2.76 / 10 = \mathbf{0.28\text{ ms}}\)</span>；
+- H2D 拷贝：<span class="arithmatex">\(2.76 / 10 = \mathbf{0.28\text{ ms}}\)</span>（注意：如果在 CPU 上先转成 <code>fp32</code> 再传，传输量会瞬间膨胀 4 倍到 <strong><code>11.06 MB</code></strong>，光拷贝就多花 0.83 ms！）；
 - GPU 融合预处理：<code>0.35 ms</code>；
-- 合计：<strong><code>0.63 ms</code></strong>——相比 CPU 串行 <code>9.60 ms</code> <strong>直接提速 <span class="arithmatex">\(15.2\times\)</span></strong>，而且零 GIL 阻塞！</p>
+- 合计：<strong><code>0.63 ms</code></strong>——相比 CPU 串行 <code>9.60 ms</code> <strong>直接提速 <span class="arithmatex">\(15.2\times\)</span></strong>，而且彻底绕开了 Python GIL 阻塞！</p>
 <p><img alt="多路相机 CPU 串行 vs GPU 融合预处理耗时对比" src="../figures/05-vision-preprocess.png" />
 <em>图 5-1 · 把 3 路相机的 Resize + Normalize + 转置搬进 GPU 单融合核，预处理耗时从 9.60 ms 暴降到 0.63 ms（提速 15.2×）。</em></p>
-<p><strong>一句话</strong>：永远不要让 CPU 替 GPU 洗菜——把原始 <code>uint8</code> 字节直接 DMA 进显存，用单融合核在 GPU 里一并完成预处理。</p>
+<p><strong>一句话</strong>：永远不要让 CPU 替 GPU 洗菜——把最紧凑的原始 <code>uint8</code> 字节直接 DMA 进显存，用单融合核在 GPU 里一并完成缩放、转置与归一化。</p>
 <hr />
 <h3 id="vit-2026-12-18">第二步：多视角图像如何打包进 ViT 吃满算力？（2026-12-18）</h3>
-<p><strong>类比：三份牛排一起下锅，而不是煎完一块再煎下一块。</strong> 预处理完的 3 张 <span class="arithmatex">\(224 \times 224\)</span> 图像，送入 SigLIP / EVA-CLIP 等 ViT 编码器时，每个 patch 尺寸 <span class="arithmatex">\(P = 14\)</span>，单图切出：</p>
+<p><strong>类比：三份牛排一起下锅，而不是煎完一块洗锅再煎下一块。</strong> 预处理完的 3 张 <span class="arithmatex">\(224 \times 224\)</span> 图像，送入 SigLIP / EVA-CLIP 等 ViT 编码器时，每个 patch 尺寸 <span class="arithmatex">\(P = 14\)</span>，单图切出：</p>
 <div class="arithmatex">\[N_{\text{patch}} = \left(\frac{224}{14}\right)^2 = 16 \times 16 = \mathbf{256\text{ 个视觉 Token}}\]</div>
-<p>新手常写一个 <code>for cam in cameras: emb.append(vit(cam))</code>——这样调 3 次 ViT，每次都要把 ViT 的 400M 权重从 HBM 重读一遍，而且发令次数翻 3 倍！
-高性能引擎把 3 路图像沿 Batch 维直接拼成 <code>[3, 3, 224, 224]</code>，<strong>1 次前向（单次读权重、FlashAttention 并发算完 3 路）</strong>吐出 <code>[3, 256, D]</code>，再 <code>reshape</code> 成 <code>[1, 768, D]</code> 无缝交给 VLM。</p>
+<p>新手常写一个 <code>for cam in cameras: emb.append(vit(cam))</code>——表面看总像素数没变，底层却吃了<strong>三重暗亏</strong>：
+1. <strong>权重重读 3 遍</strong>：每次 <code>vit(cam)</code> 都要把 0.4B（800 MB）ViT 权重从 HBM 搬进片上缓存，3 次就是 <code>2.4 GB</code>，白白多搬 1.6 GB；
+2. <strong>Kernel 发令翻 3 倍</strong>：300 多个算子连发 3 轮，CPU 发令墙放大 3 倍；
+3. <strong>矩阵太瘦吃不满 Tensor Core</strong>：单图 256 行在部分小隐藏维线性层上算术强度偏低，合并成 <code>Batch = 3</code>（等价 768 行）后瞬间打满 Tensor Core 屋顶线！</p>
+<p>高性能引擎把 3 路图像沿 Batch 维直接拼成 <code>[3, 3, 224, 224]</code>，<strong>1 次前向（权重只读 1 遍、FlashAttention 并发算完 3 路）</strong>吐出 <code>[3, 256, D]</code>，再零拷贝 <code>reshape</code> 成 <code>[1, 768, D]</code> 无缝交给 VLM。</p>
 <p><img alt="多视角图像 Batch=3 一次性进 ViT 架构图" src="../figures/05-vit-batching.png" />
 <em>图 5-2 · 3 路相机合并为 Batch=3 一次性过 ViT，权重只读 1 遍，输出拼平为 768 个视觉 Token。</em></p>
+<p><strong>一句话</strong>：多路相机必须沿 Batch 维打包一次过 ViT，把权重重读和 Kernel 发令统统砍成 1/N。</p>
 <hr />
 <h3 id="prefetching-vit-2026-12-18">第三步：视频编码预取（Prefetching）——把 ViT 藏进控制周期的缝隙里（2026-12-18）</h3>
 <p>看 GR00T 2 白皮书 §4.6.1（L1453–L1458）的一句关键工程经验：</p>

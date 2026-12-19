@@ -143,45 +143,103 @@ jupyter lab ch18_world_model_realtime_engine.ipynb</code></pre><p>也可以下�
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="token-kv-rolling-kv-attention-sink2026-12-18">第一步：时空 Token 爆炸与滚动 KV 窗口（Rolling KV + Attention Sink）（2026-12-18）</h3>
-<p><strong>类比：行车记录仪循环覆盖——永远只留最近 4 秒高清录像 + 1 张初始地图，绝不把昨天开过的路全塞进内存。</strong></p>
-<p>普通 VLA 每帧只需看 1–3 张静态图（~768 Token）；但视频世界模型（WAM）要吃进<strong>连续时空潜帧</strong>。4 帧 <span class="arithmatex">\(256 \times 256\)</span> 视频经 <span class="arithmatex">\(8 \times 8\)</span> 空间压缩 + <span class="arithmatex">\(2 \times\)</span> 时间压缩，潜空间仍有 <span class="arithmatex">\(2 \times 32 \times 32 = \mathbf{2{,}048}\)</span> 个 Token（每秒约 1,024 Token）。</p>
-<p>如果让机器人连续运行 100 秒且把所有历史视频全留在 KV Cache（102,400 Token），相比保留最近 4 秒（4,096 Token）的<strong>滑动窗口滚动 KV Cache（Rolling KV Cache）</strong>：
-- 注意力计算量会爆炸 <span class="arithmatex">\((102400 / 4096)^2 = \mathbf{625\times}\)</span>！
-- <strong>工程标配</strong>：固定保留 <strong>第 0 帧 Attention Sink（锚定初始场景全局分布，防画质崩坏）+ 最近 <span class="arithmatex">\(W\)</span> 个潜帧的滚动 KV</strong>，配合环形显存槽位原地覆写（Zero-copy Ring KV），让显存与算力恒定在 <strong><span class="arithmatex">\(O(1)\)</span></strong>！</p>
+<p><strong>类比：行车记录仪循环覆盖——永远只留最近 4 秒高清录像 + 1 张出发地全景照片，绝不把昨天开过的路全塞进内存。</strong></p>
+<p>普通 VLA 每帧只需看 1–3 张静态图（~768 Token），看一眼就忘；但视频世界模型与世界动作模型（WAM，如 GR00T 2、NVIDIA Cosmos、Self Forcing、Matrix-Game）为了理解物理惯性与物体遮挡，必须吃进<strong>连续的时空视频潜帧</strong>。算一下时空 Token 的恐怖增速：
+- 取 4 帧 <span class="arithmatex">\(256 \times 256\)</span> 视频，经过 3D Causal VAE 的 <span class="arithmatex">\(8 \times 8\)</span> 空间压缩和 <span class="arithmatex">\(2 \times\)</span> 时间压缩后，潜空间尺寸为 <span class="arithmatex">\(2 \times 32 \times 32 = \mathbf{2{,}048}\)</span> 个 Token；
+- 按每秒新增 <code>1,024</code> 个潜 Token 估算，如果让机器人连续运行 100 秒，且把所有历史潜帧全部死留在 KV Cache 里，总长度会膨胀到 <span class="arithmatex">\(100 \times 1{,}024 = \mathbf{102{,}400}\)</span> Token！
+- 对比只保留最近 4 秒（<code>4,096</code> Token）的<strong>滑动窗口滚动 KV Cache（Rolling KV Cache）</strong>，自注意力的二次方算力膨胀倍数高达：</p>
+<p>$<span class="arithmatex">\(\text{Mult} = \left(\frac{T_{\text{run}}}{T_{\text{win}}}\right)^2 = \left(\frac{102{,}400}{4{,}096}\right)^2 = 25^2 = \mathbf{625\times}\)</span>$</p>
+<p>不截断历史，跑不到 20 秒就会把 HBM 显存撑爆、单帧延迟飙成幻灯片！</p>
+<p><strong>但直接把最早的帧全丢掉也会出事故</strong>——Softmax 要求所有注意力权重之和必须等于 1，模型在训练时习惯把“多余的注意力质量”倾倒在序列最开头的几百个 Token（第 0 帧初始背景）上；一旦把第 0 帧踢出窗口，Softmax 分布瞬间崩溃，生成画面迅速过曝、扭曲、物体融化！</p>
+<p><strong>工业界标配配方 = Attention Sink + 环形滚动槽（Zero-Copy Ring KV）</strong>：
+1. <strong>常驻锚帧（Attention Sink）</strong>：永远把第 0 帧（初始场景全局分布，如 <code>1,024</code> Token）锁死在显存槽 <code>[0, sink_n)</code> 里永不驱逐；
+2. <strong>环形覆写窗口（Rolling Window）</strong>：只预分配固定大小的槽位 <code>[sink_n, sink_n + win_n)</code>，新潜帧按取模指针原地覆写最老的一帧——<strong>零 <code>torch.cat</code> 显存重分配、显存与算力严格恒定在 <span class="arithmatex">\(O(1)\)</span></strong>；
+3. <strong>相对位置编码重标定（RoPE Shifting）</strong>：覆写后按逻辑时间顺序施加旋转位置编码（RoPE），保证新旧帧之间的时间距离始终正确。</p>
 <p><img alt="全历史 vs 滚动 KV 窗口算力倍数对比" src="../figures/18-rolling-kv-window.png" />
 <em>图 18-2 · 连续运行 100 秒时全历史注意力算力暴涨 625×；滑动窗口滚动 KV Cache 把算力死死钉在恒定 1×。</em></p>
+<p><strong>一句话</strong>：流式视频 WAM 必须用“第 0 帧 Attention Sink 防崩坏 + 预分配环形滚动 KV 槽”，才能把长程显存和注意力算力锁死在常数 <span class="arithmatex">\(O(1)\)</span>。</p>
 <hr />
 <h3 id="ditcausal-vae-375-2026-12-18">第二步：别只盯着 DiT——Causal VAE 解码竟然吃掉 37.5% 延迟！（2026-12-18）</h3>
-<p><strong>类比：打印机 75 秒画完设计图，结果热塑封膜花了 45 秒。</strong> 在实时 WAM 推理里，DiT 去噪生成的只是低维潜变量，最后必须经过 <strong>3D Causal VAE Decoder</strong> 还原成像素视频（如果只需要动作，如 GR00T 2 真机部署时，<strong>直接砍掉视频像素解码分支，只出动作头！</strong>）。</p>
-<p>当需要可视化或闭环视觉仿真（如 Matrix-Game / Cosmos 交互推演）时：
-- 单帧耗时 <code>120 ms</code> 中，DiT 去噪占 <code>75 ms</code>，而 Causal VAE 3D 卷积解码竟吃掉 <strong><code>45 ms</code>（占 37.5%！）</strong>，帧率卡死在 <code>8.3 FPS</code>；
-- <strong>三大 VAE 加速招数</strong>：① <strong>空间分块并行解码（Tiled / Spatial Parallel VAE）</strong>把潜帧切成 4 块并行过轻量 CNN/TensorRT，把 VAE 从 <code>45 ms</code> 压到 <strong><code>18 ms</code></strong>，总帧率从 <code>8.3 FPS</code> 跃升至 <strong><code>10.8 FPS</code></strong>；② 换用蒸馏浅层 Tiny-VAE；③ 纯真机控制部署时<strong>直接旁路跳过 VAE Decoder</strong>（零开销！）。</p>
+<p><strong>类比：设计师花 75 秒画完一张精妙图纸，结果拿去热塑封膜竟然花了 45 秒。</strong> 很多工程师一上手优化 WAM 推理，就一头扎进 DiT（Diffusion Transformer）的 FP8 量化和去噪步数蒸馏里，最后用 Nsight 一抓 Profile 才傻眼：<strong>3D Causal VAE Decoder 居然默默吃掉了近四成端到端延迟！</strong></p>
+<p>为什么看起来参数量只有几十到几百 M 的 VAE Decoder 这么慢？
+- DiT 跑在压缩后的低维潜空间（<span class="arithmatex">\(32 \times 32\)</span>），全是 Tensor Core 最爱的规整大矩阵乘；
+- 而 <strong>3D Causal VAE Decoder</strong> 要一路上采样还原到高分辨率 RGB 像素（<span class="arithmatex">\(256 \times 256\)</span> 甚至 <span class="arithmatex">\(480 \times 832\)</span>），里面塞满大特征图的 <strong>3D 因果卷积 + GroupNorm + SiLU</strong>——算术强度极低、中间激活张量巨大，<strong>严重卡在显存带宽与片上缓存溢出上！</strong></p>
+<p><strong>例子（实测帧率账）</strong>：在单帧 <code>120 ms</code> 的实时交互 WAM 里，DiT 去噪占 <code>75 ms</code>，Causal VAE 3D 卷积解码独自吞掉 <strong><code>45 ms</code>（占 37.5%！）</strong>，帧率被死死按在：</p>
+<div class="arithmatex">\[\text{FPS}_{\text{base}} = \frac{1000}{75 + 45} = \mathbf{8.33\text{ FPS}}\]</div>
+<p><strong>工业界三大 VAE 加速招数（按场景对症下药）</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>招数</th>
+<th>原理</th>
+<th>VAE 延迟变化</th>
+<th>端到端帧率</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 空间分块并行解码（Tiled / Spatial Parallel VAE）+ TRT</strong></td>
+<td>把潜帧沿空间切块（留 2–4 pixel Halo 重叠防接缝），配合 TensorRT 融合 Conv3D+GroupNorm+SiLU 并行解码</td>
+<td><code>45 ms → 18 ms</code>（<strong>提速 2.5×</strong>）</td>
+<td><code>8.33 → 10.75 FPS</code>（<strong>+29%</strong>）</td>
+<td>交互世界模拟器（Cosmos / Matrix-Game）、在线可视化推演</td>
+</tr>
+<tr>
+<td><strong>② 蒸馏浅层 Tiny-VAE（如 TAESD / LightVAE）</strong></td>
+<td>固定潜空间分布，蒸馏掉 70% 残差块，换轻量 2D+浅 3D 解码器</td>
+<td><code>45 ms → 6–10 ms</code></td>
+<td><code>12+ FPS</code></td>
+<td>高帧率人机交互预览、略可接受微弱纹理损失</td>
+</tr>
+<tr>
+<td><strong>③ 真机部署直接旁路跳过 VAE Decoder！</strong></td>
+<td><strong>核心洞见</strong>：GR00T 2 等 WAM 训练时同时监督视频与动作，但真机控制时电机<strong>只需要动作头输出，根本不需要把脑海里的未来视频渲染成 RGB 像素！</strong></td>
+<td><strong><code>45 ms → 0 ms</code>（零开销！）</strong></td>
+<td><strong><code>13.3+ FPS</code></strong></td>
+<td><strong>所有真机闭环控制部署（必开优化！）</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>注意区分 Encoder 和 Decoder</strong>：真机部署时可以把 <strong>Video VAE Decoder</strong> 彻底关掉，但<strong>绝对不能关掉 Video VAE Encoder</strong>——因为模型依然要把真实相机拍到的当前观测帧压成潜空间 Token 喂给 DiT！</p>
 <p><img alt="WAM 单帧延迟拆解：DiT vs Causal VAE" src="../figures/18-wam-vae-breakdown.png" />
 <em>图 18-1 · Causal VAE 占去 37.5% 帧时间；通过空间分块并行与 TensorRT 编译将 VAE 压到 18 ms，整体帧率提升 29%。</em></p>
+<p><strong>一句话</strong>：交互渲染用“分块并行 + TensorRT + Tiny-VAE”把 3D 卷积压扁，真机控制部署直接把 Video VAE Decoder 整个旁路砍掉。</p>
 <hr />
-<h3 id="cp-ring-attention2026-12-18">第三步：超长视频与多卡并行——序列并行（CP / Ring Attention）（2026-12-18）</h3>
-<p>当高分辨率 WAM 单帧潜空间超过 8,000 Token、单卡算力吃紧时，在多卡边缘服务器上开启 <strong>Context Parallelism（上下文/序列并行，如 Ulysses / Ring Attention）</strong>：把空间潜块均匀切给 2–4 张卡并行算 DiT，只在 Attention 层做一次极轻的 All-to-All 通信，把单帧去噪线性砍半。</p>
-<p><strong>场景代码</strong>（流式 WAM 的“Attention Sink + 环形滚动 KV Cache + 真机旁路跳过 VAE Decoder”核心骨架）：</p>
+<h3 id="cp-ring-attention-wam-2026-12-18">第三步：多卡序列并行（CP / Ring Attention）与流式 WAM 引擎骨架（2026-12-18）</h3>
+<p>当高分辨率 WAM（例如 720p 多视角世界模型）单帧潜空间超过 <code>8,000–16,000</code> Token、单张 H100/5090 的 DiT 去噪耗时突破 <code>100 ms</code> 时，靠单卡优化已经摸到屋顶线，此时必须上<strong>多卡上下文/序列并行（Context Parallelism, CP）</strong>：
+- <strong>为什么不用张量并行（TP）？</strong> TP 每层要做两次权重切分后的 All-Reduce，对低延迟小 batch 通信占比偏高，且激活显存不减；
+- <strong>DeepSpeed-Ulysses vs Ring Attention</strong>：
+  - <strong>Ulysses</strong>：按序列维把空间潜块均分给 <span class="arithmatex">\(P\)</span> 张卡，只在 Attention 前后做一次极轻的 <strong>All-to-All</strong> 转置（把序列切分换成 Head 切分），每张卡本地跑标准 FlashAttention，<strong>在 NVLink 4–8 卡内速度最快</strong>；
+  - <strong>Ring Attention</strong>：每张卡各自持有局部 Q，把 K/V 沿着 NVLink 环逐跳传给邻居，用<strong>计算掩盖通信</strong>，适合超长视频序列（&gt; 32k Token）跨机扩展。
+- 同时，工业引擎还会把 <strong>下一帧的 VAE Encoder 与当前帧的 DiT 去噪放进不同 CUDA Stream 做异步流水线重叠</strong>，把编码开销也彻底藏进计算阴影里。</p>
+<p><strong>场景代码</strong>（流式 WAM 的“Attention Sink + 零拷贝环形滚动 KV Cache + 真机旁路跳过 VAE Decoder”核心骨架）：</p>
 <pre><code class="language-python">import torch
 
 class RollingWamEngine:
-    def __init__(self, dit, vae_decoder, sink_tokens: int = 1024, win_tokens: int = 3072):
-        self.dit, self.vae = dit, vae_decoder
+    def __init__(self, dit, vae_encoder, vae_decoder, sink_tokens: int = 1024, win_tokens: int = 3072):
+        self.dit, self.vae_enc, self.vae_dec = dit, vae_encoder, vae_decoder
         self.sink_n, self.win_n = sink_tokens, win_tokens
         self.ring_ptr = 0
-        self.kv_buf = None                                 # 预分配静态 [sink + win] 显存槽
+        self.initialized = False
+        self.kv_buf = None                                 # 预分配静态 [sink + win] 显存槽，零动态分配
 
     @torch.inference_mode()
-    def step(self, cur_latent, action_cond, decode_pixels: bool = False):
-        # 1. 原地环形覆写最新潜帧 KV（永远保留前 sink_n 锚帧，显存恒定 O(1)）
-        slot = self.sink_n + (self.ring_ptr % self.win_n)
+    def step(self, cur_rgb, action_cond, decode_pixels: bool = False):
+        cur_latent = self.vae_enc(cur_rgb)                 # Encoder 不能省：必须把真实画面压进潜空间
+        n_tok = cur_latent.shape[1]
+        if not self.initialized:                           # 第 0 帧写入永久 Attention Sink 槽 [0, sink_n)
+            slot = 0
+            self.initialized = True
+        else:                                              # 后续帧原地环形覆写 [sink_n, sink_n + win_n)
+            slot = self.sink_n + (self.ring_ptr % self.win_n)
+            self.ring_ptr += n_tok
         pred_latent, action = self.dit.denoise_with_ring_kv(cur_latent, action_cond, self.kv_buf, slot)
-        self.ring_ptr += cur_latent.shape[1]
-        # 2. 真机控制部署时 decode_pixels=False，直接旁路跳过 45 ms Causal VAE 解码！
-        rgb_frame = self.vae.decode_tiled(pred_latent) if decode_pixels else None
+        # 真机控制部署时 decode_pixels=False，直接旁路跳过 45 ms Causal VAE 解码！
+        rgb_frame = self.vae_dec.decode_tiled(pred_latent) if decode_pixels else None
         return action, rgb_frame
 </code></pre>
-<p><strong>一句话</strong>：WAM 实时推理引擎的三根支柱是——滚动 KV 锁死长程显存、视频编码后台预取、以及分块并行/旁路跳过 Causal VAE。</p>
+<p><strong>一句话</strong>：WAM 实时推理引擎的四根支柱是——Attention Sink + 环形滚动 KV 锁死长程显存、双流预取 VAE 编码、分块或旁路跳过 VAE 解码、以及超长序列上的 Ulysses/Ring 并行。</p>
 <hr />
 <h3 id="kv-causal-vae">动画演示：滚动 KV 窗口与 Causal VAE 分块提速</h3>
 <p><img alt="视频世界模型 WAM 实时推理" src="../animations/18-wam-realtime.gif" /></p>

@@ -142,44 +142,64 @@ jupyter lab ch11_diffusion_flow_acceleration.ipynb</code></pre><p>也可以下�
 本章缩写：ODE = Ordinary Differential Equation（常 / 微分 / 方程）；Reflow = Rectified Flow Straightening（矫正流 / 轨迹拉直）；TeaCache = Timestep Embedding Aware Cache（时间步嵌入感知 / 步间特征缓存）；CFG = Classifier-Free Guidance（无分类器 / 引导）。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
 </blockquote>
 <h2 id="_1">讲解</h2>
-<h3 id="reflow-10-4-2026-12-18">第一步：第一击——Reflow 拉直与蒸馏降步数（10 步 → 4 步）（2026-12-18）</h3>
-<p><strong>类比：走盘山公路要转 10 个弯，打通直线隧道 4 步就到山顶。</strong> 动作专家走 10 步欧拉积分，每步耗时 <code>3.0 ms</code>（纯带宽下限），外加 Python 逐核提交的发令墙 <code>3.84 ms</code>，基线高达 <strong><code>33.84 ms</code></strong>。</p>
-<p>为什么原始 Flow Matching 需要 10 步？因为噪声到动作的轨迹略微弯曲，步子迈太大（如 1–2 步）会冲出轨。工程上最直接的算法-引擎协同加速是<strong>少步采样 / Reflow 轨迹拉直 / 一致性蒸馏</strong>（详见 <a href="https://wikieden.github.io/diffusion-from-scratch/lessons/16-few-step.html">《从零读懂扩散模型》第 16 章 少步生成</a>）：
-- GR00T 2 白皮书（L1430, L1437）直接验证了这一点：将去噪步数从 <code>2v4a</code> 调到 <code>1v2a</code>，在保持闭环任务成功率和平滑度的前提下，Jetson Thor 延迟从 <code>182.22 ms</code> 直接压到 <strong><code>123.97 ms</code></strong>（立省 58.25 ms！）。
-- 在我们的 0.3B 动作专家算例里，10 步 → 4 步直接砍掉 60% 的权重读取时间：<span class="arithmatex">\(30.0 \to \mathbf{12.0\text{ ms}}\)</span>（含发令墙 <code>15.84 ms</code>）。</p>
+<h3 id="reflow-10-4-2026-12-18">第一步：第一击——Reflow 轨迹拉直与少步蒸馏（10 步 → 4 步）（2026-12-18）</h3>
+<p><strong>类比：开盘山公路要转 10 个发卡弯，每步只能迈很小一脚油门；把山打通修成直线隧道，4 步甚至 2 步就能稳稳开到山顶！</strong></p>
+<p>冻结了 VLM KV 之后，0.3B 动作专家跑 10 步欧拉积分仍然要花 <strong><code>33.84 ms</code></strong>——其中 <code>30.00 ms</code> 是 10 步重读权重（每步 <code>3.0 ms</code>），外加 <code>3.84 ms</code> 是 Python 逐核提交的 CPU 发令墙。为什么原始 Flow Matching / Diffusion 动作头非要走 10 步，不能直接把代码里的 <code>steps = 10</code> 硬改成 <code>steps = 2</code>？</p>
+<ul>
+<li><strong>硬砍步数的后果</strong>：未拉直的速度场轨迹存在明显曲率，欧拉积分单步截断误差与 <span class="arithmatex">\((\Delta t)^2\)</span> 成正比。步长放大 5 倍后，积分直接冲出合法动作流形——在真机上表现为<strong>动作发飘、轨迹锯齿、夹爪到物体前突然抖动停不稳</strong>！</li>
+<li><strong>算法-引擎协同解法（少步采样 / Reflow / 一致性蒸馏）</strong>（详见 <a href="https://wikieden.github.io/diffusion-from-scratch/lessons/12-reflow.html">《从零读懂扩散模型》第 12 章 Reflow</a> 与 <a href="https://wikieden.github.io/diffusion-from-scratch/lessons/16-few-step.html">第 16 章 少步生成</a>）：
+  1. <strong>Reflow 轨迹拉直</strong>：用 10 步教师模型采样出成对的 <code>(噪声 x_0, 干净动作 x_1)</code>，再拿直线插值重新微调一次动作专家，把弯曲流场拉成近似直线，<strong>4 步就能达到原 10 步的平滑度与成功率</strong>；
+  2. <strong>一致性蒸馏 / Shortcut Models</strong>：直接把时间步长 <span class="arithmatex">\(\Delta t\)</span> 也作为条件输入网络，一步跨过原本需要 4–5 步的距离；
+  3. <strong>真实工业验证（GR00T 2 白皮书 §4.6.1 L1430, L1437, L1452）</strong>：NVIDIA 将去噪步数从 <code>2v4a</code> 调优到 <code>1v2a</code>（并严格验证任务成功率与动作平滑度不掉），Jetson Thor 延迟从 <code>182.22 ms</code> 直接压到 <strong><code>123.97 ms</code>（立省 58.25 ms！）</strong>。</li>
+</ul>
+<p>回到我们的 0.3B 动作专家算例：从 10 步压到 4 步，权重搬运耗时直接砍掉 <strong>60%</strong>：<code>30.00 → 12.00 ms</code>（加上发令墙从 <code>33.84 → 15.84 ms</code>）。</p>
+<p><strong>一句话</strong>：少步加速必须“先蒸馏拉直、再测闭环平滑度”，绝不能拿未蒸馏的 10 步模型硬砍步数上真机。</p>
 <hr />
 <h3 id="teacache2026-12-18">第二步：第二击——步间特征缓存（TeaCache）：跳过几乎不变的中间步（2026-12-18）</h3>
-<p><strong>类比：动画片里背景不动时，画师直接拿上一张赛璐珞片复用。</strong> 科学家观察扩散 / Flow 去噪过程时发现一条著名的 <strong>U 型变化曲线</strong>：
-- <strong>第 1–2 步</strong>（从纯噪声定大方向）和<strong>最后 1–2 步</strong>（精修夹爪闭合微调），速度场变化剧烈；
-- <strong>中间步</strong>，时间步嵌入与深层 Transformer 残差几乎纹丝不动（相邻步特征相对变化率 <span class="arithmatex">\(\delta_t &lt; \theta\)</span>）！</p>
-<p><strong>TeaCache（Timestep Embedding Aware Cache）</strong> 用极轻量的时间步嵌入差值预估本步变化率：当 <span class="arithmatex">\(\delta_t &lt; \theta\)</span> 时，直接跳过耗时的深层 Transformer 块计算，复用上一步缓存的残差输出！在 4 步里复用约 20% 的计算，计算耗时再压到 <span class="arithmatex">\(12.0 \times 0.8 = \mathbf{9.60\text{ ms}}\)</span>（含发令墙 <code>13.44 ms</code>）。</p>
+<p><strong>类比：拍手绘动画片时，如果连续两帧里客厅背景一动不动，画师绝不会把整张背景重新画一遍，而是直接拿上一帧的透明赛璐珞片复用！</strong></p>
+<p>即便步数已经压到 4–8 步，观察每一步动作专家内部的深层特征变化，科学家发现了一条高度规律的 <strong>U 型变化曲线</strong>：
+- <strong>第 1 步（<span class="arithmatex">\(t \approx 0\)</span>）</strong>：从纯随机噪声里决定“往左抓还是往右抓”的大方向，特征变化剧烈；
+- <strong>中间步（<span class="arithmatex">\(t \in [0.25, 0.75]\)</span>）</strong>：大方向已经锁定，时间步嵌入（Timestep Embedding）与深层 Transformer 残差输出的变化非常平缓，相邻步相对变化率 <span class="arithmatex">\(\delta_t = \|h_t - h_{t-1}\| / \|h_{t-1}\|\)</span> 远小于阈值 <span class="arithmatex">\(\theta\)</span>；
+- <strong>最后 1 步（<span class="arithmatex">\(t \to 1\)</span>）</strong>：精修夹爪闭合毫米级微调，速度场再次剧烈变化。</p>
+<p><strong>TeaCache（Timestep Embedding Aware Cache）</strong>抓住这个规律：每步只花极小开销先算第一层时间步调制嵌入的变化率 <span class="arithmatex">\(\delta_t\)</span>，一旦判定 <span class="arithmatex">\(\delta_t &lt; \theta\)</span>（例如 <span class="arithmatex">\(\theta = 0.12\)</span>），直接<strong>跳过后面 80% 的深层 Transformer 块</strong>，把上一步缓存的残差输出直接加回来！
+- <strong>收益账</strong>：在 4 步去噪里跳过约 20% 的冗余层计算，计算耗时从 <code>12.00 ms</code> 再压到 <span class="arithmatex">\(12.00 \times 0.8 = \mathbf{9.60\text{ ms}}\)</span>（含发令墙 <code>13.44 ms</code>）；
+- <strong>工程避坑（TeaCache 与 CUDA Graph 的冲突）</strong>：如果每帧都用动态 <code>if delta &lt; theta:</code> 决定跳不跳过，会产生动态控制流，<strong>破坏静态 CUDA Graph 捕获！</strong> 生产级折中方案有两种：① <strong>离线统计静态跳步表（Static Cache Schedule）</strong>——固定在第 2 步复用缓存，100% 兼容单张整段 Graph；② 预录“全算”和“跳过”两张单步 Graph，按条件二选一 Replay。</p>
 <p><img alt="TeaCache U型变化率曲线" src="../figures/11-teacache-delta.png" />
 <em>图 11-2 · 相邻去噪步的特征相对变化率呈典型 U 型曲线：中间步低于阈值 <span class="arithmatex">\(\theta = 0.12\)</span>，可直接复用上一步残差省去重算。</em></p>
+<p><strong>一句话</strong>：去噪中间步冗余极高，用 TeaCache（生产上优先固化为静态跳步表）可以在几乎零掉点下再省 20% 计算。</p>
 <hr />
 <h3 id="4-cuda-graph2026-12-18">第三步：第三击——把整段 4 步去噪循环“一锅端”录进单张 CUDA Graph！（2026-12-18）</h3>
-<p><strong>类比：把 4 道菜合成 1 张预制套餐卡，刷一次卡自动出齐。</strong> 很多工程师虽然用了 CUDA Graph，却只录了“单步 <code>step_fn</code>”，外面还留着一个 Python <code>for i in range(4): graph.replay()</code> 循环，不仅多出 4 次 CPU-GPU 交接，每步更新 <code>t</code> 还得反复拷小张量！</p>
-<p>因为 4 步去噪的步数固定、时间步常量 <code>[0.0, 0.25, 0.50, 0.75]</code> 提前已知、每步输入输出张量形状完全一致——<strong>完全可以把整个 <code>for i in range(4)</code> 展开（unroll）录进同一张 CUDA Graph 里！</strong>
-- 原本 4 步 × 80 碎核 = 320 次 CPU 发令（<code>3.84 ms</code> 发令墙）瞬间压缩成 <strong>1 次 Graph Replay（<code>0.025 ms</code>）</strong>；
-- 最终动作专家总耗时从 <strong><code>33.84 ms</code> 一路压到 <code>9.63 ms</code>（总提速 <span class="arithmatex">\(3.51\times\)</span>）！</strong></p>
+<p><strong>类比：吃 4 道菜的套餐，不要每吃完一道就举手喊一次服务员下单，直接刷一次套餐卡，后厨把 4 道菜无缝连着端出来！</strong></p>
+<p>很多工程师虽然听说过 CUDA Graph，却只录了<strong>单步</strong> <code>step_graph</code>，外面还套着一个 Python 循环：</p>
+<pre><code class="language-python">for i in range(4):
+    static_t.fill_(i * 0.25)   # 每次都在触发 H2D 拷贝！
+    step_graph.replay()         # 4 次 CPU–GPU 交接！
+</code></pre>
+<p>这样不仅留着 4 次 CPU 调度间隙，更糟的是如果 <code>static_t</code> 的赋值写法不慎，还会悄悄触发隐式同步。</p>
+<p><strong>终极写法：把整个 <code>for i in range(4)</code> 展开（Unroll）录进同一张 <code>g_full_ode</code> CUDA Graph！</strong>
+- 为什么能一锅端？因为去噪步数固定（4 步）、4 个时间步常量 <code>[0.0, 0.25, 0.50, 0.75]</code> 提前已知、中间张量 <code>x</code> 的形状全程固定为 <code>(1, 50, 7)</code>；
+- <strong>收益账</strong>：原本 4 步 × 80 碎核 = 320 次 CPU 发令（吃掉 <strong><code>3.84 ms</code></strong> 发令墙）瞬间坍缩成 <strong>1 次 <code>g_full_ode.replay()</code>（仅 <code>0.025 ms</code>）</strong>，整整抹掉 <code>3.81 ms</code> 纯浪费时间！
+- <strong>三连击总战果</strong>：动作专家总耗时从 <strong><code>33.84 ms → 15.84 ms → 13.44 ms → 9.63 ms</code>（净提速 <span class="arithmatex">\(3.51\times\)</span>）</strong>，昂首迈进 10 ms 俱乐部！</p>
 <p><img alt="动作专家三连击加速瀑布" src="../figures/11-ode-accel-stack.png" />
 <em>图 11-1 · 少步蒸馏 + TeaCache + 整段 CUDA Graph 三连击，把动作专家从 33.84 ms 压进 10 ms 以内。</em></p>
-<p><strong>场景代码</strong>（把整段 4 步欧拉积分展开录进单张 CUDA Graph，零 Python 循环开销）：</p>
+<p><strong>场景代码</strong>（把整段 4 步欧拉积分展开录进单张 CUDA Graph，时间步常量与输入缓冲区全部预分配在 GPU 上）：</p>
 <pre><code class="language-python">import torch
 
-# 提前把 4 个时间步常量固定在 GPU 上（避免循环里动态构造 Tensor）
+# 1. 在 Graph 捕获外预先把 4 个 FP32 时间步常量和静态缓冲区锁死在 GPU 显存中
 TS = [torch.full((1,), i * 0.25, device=&quot;cuda&quot;, dtype=torch.float32) for i in range(4)]
-static_x0 = torch.empty((1, 50, 7), device=&quot;cuda&quot;, dtype=torch.bfloat16)
+static_x0 = torch.empty((1, 50, 7), device=&quot;cuda&quot;, dtype=torch.float32)
 static_kv = torch.empty((1, 1, 800, 256), device=&quot;cuda&quot;, dtype=torch.bfloat16)
 
+# 2. 先做 2 次 Warmup（初始化 cuBLAS workspace），再把整段 4 步循环一锅端录进单张 Graph！
 g_full_ode = torch.cuda.CUDAGraph()
 with torch.cuda.graph(g_full_ode):
     x = static_x0
-    for i in range(4):                      # 整段 4 步全部展开录进同一张 Graph！
-        v = action_expert(x, TS[i], static_kv)
-        x = x + 0.25 * v                    # 欧拉更新留在 GPU 内完成
-    static_action_out = x                   # 最终干净动作块
+    for i in range(4):                      # 4 步完全展开，0 次 Python 循环与 CPU 发令！
+        v = action_expert(x.to(torch.bfloat16), TS[i], static_kv)
+        x = x + 0.25 * v.float()            # 欧拉更新留在 GPU 内以 FP32 累加
+    static_action_out = x                   # 最终干净动作块留在静态输出槽
 </code></pre>
-<p><strong>一句话</strong>：算法降步数、缓存跳冗余、整段录 Graph，三层协同就能把多步去噪动作头压到 10 ms 以内。</p>
+<p><strong>一句话</strong>：算法 Reflow 降步数、静态 TeaCache 跳中间冗余、整段循环展开录进单张 CUDA Graph，三层协同把多步去噪动作头压进 10 ms 以内。</p>
 <hr />
 <h3 id="3384-963-ms">动画演示：动作专家三连击（33.84 → 9.63 ms）</h3>
 <p><img alt="扩散与 Flow 动作头三连击加速" src="../animations/11-ode-acceleration.gif" /></p>

@@ -143,50 +143,116 @@ jupyter lab ch16_async_rtc_engine.ipynb</code></pre><p>也可以下载后直接�
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="160-ms-2026-12-18">第一步：异步视野安全铁律——把 160 ms 延迟藏进动作块里（2026-12-18）</h3>
-<p><strong>类比：边吃碗里的饭，边让厨房炒下一盘菜，绝不吃完空碗才点菜。</strong> 如果等 50 步动作块走完才发起下一次推理（同步执行），机器人每走 1 秒就要原地僵死 160 ms！</p>
-<p><strong>异步流水线引擎</strong>的核心是提前发起下一次推理，并严格守住三条数字铁律（50 Hz 控制，<span class="arithmatex">\(\Delta t = 20\text{ ms}\)</span>）：
-1. <strong>计算过期步数 <span class="arithmatex">\(d\)</span></strong>：推理延迟 <span class="arithmatex">\(L = 160\text{ ms} \implies d = \lceil 0.16 \times 50 \rceil = \mathbf{8}\)</span> 步。新块送到机身时，前 8 步对应的时刻已经过去，<strong>必须直接丢弃，从第 <span class="arithmatex">\(d\)</span> 步对齐当下</strong>；
-2. <strong>视野覆盖铁律</strong>：设预测视野 <span class="arithmatex">\(H = 50\)</span> 步、每执行 <span class="arithmatex">\(R = 25\)</span> 步（500 ms）发起一次新推理、交接处留 <span class="arithmatex">\(M = 5\)</span> 步平滑过渡，必须满足：</p>
+<p><strong>类比：边吃碗里的饭，边让厨房炒下一盘菜，绝不吃完空碗才点菜。</strong> 如果等 50 步动作块走完才发起下一次推理（同步执行，Synchronous Execution），机器人每走 1 秒就要原地僵死 160 ms——视频里看就是一顿一顿的“机械舞”，碰到动态目标（滚落的球、晃动的衣领）还会彻底抓空！</p>
+<p><strong>异步流水线引擎（Asynchronous Pipelined Inference）</strong>把“拍照 + 推理”和“按 50 Hz 吐出关节指令”彻底拆成两条并行时间线：执行器还在消化旧块第 25 步时，推理引擎就已经拍下此刻的新画面开始算下一块。但异步不是随便发请求就行，必须死守三条严格的时间对齐与视野铁律（设控制频率 <span class="arithmatex">\(f = 50\text{ Hz}\)</span>，步长 <span class="arithmatex">\(\Delta t = 20\text{ ms}\)</span>）：</p>
+<ol>
+<li><strong>铁律一 · 精确扣除过期步数 <span class="arithmatex">\(d\)</span></strong>：在时刻 <span class="arithmatex">\(t_0\)</span> 拍下画面发起推理，经过端到端延迟 <span class="arithmatex">\(L = 160\text{ ms}\)</span> 后在 <span class="arithmatex">\(t_0 + 160\text{ ms}\)</span> 收到新动作块 <span class="arithmatex">\(A_{\text{new}}[0 \dots H-1]\)</span>。注意：<span class="arithmatex">\(A_{\text{new}}[0]\)</span> 对应的是 <span class="arithmatex">\(t_0\)</span> 时刻的动作，但此刻现实世界已经走到了 <span class="arithmatex">\(t_0 + 160\text{ ms}\)</span>！已经过期的步数为：</li>
+</ol>
+<p>$<span class="arithmatex">\(d = \left\lceil L \cdot f \right\rceil = \left\lceil 0.16 \times 50 \right\rceil = \mathbf{8\text{ 步}}\)</span>$</p>
+<p>如果引擎傻傻地从 <span class="arithmatex">\(A_{\text{new}}[0]\)</span> 开始执行，机械臂就会“时光倒流”往 160 ms 前的位置猛扯！<strong>正确做法是立刻切掉前 <span class="arithmatex">\(d=8\)</span> 步，把 <span class="arithmatex">\(A_{\text{new}}[8]\)</span> 对齐当前时刻。</strong>
+2. <strong>铁律二 · 视野覆盖不等式</strong>：设单次预测视野 <span class="arithmatex">\(H = 50\)</span> 步（1.0 s），每执行 <span class="arithmatex">\(R = 25\)</span> 步（500 ms）发起一次新推理，新旧块交接处预留 <span class="arithmatex">\(M = 5\)</span> 步做平滑过渡。为了保证新块到达并完成平滑之前，旧块永远不会耗尽，必须满足：</p>
 <p>$<span class="arithmatex">\(H \ge d + R + M \implies 50 \ge 8 + 25 + 5 = \mathbf{38\text{ 步}}\)</span>$</p>
 <ol start="3">
-<li><strong>抗 p99 抖动安全余量</strong>：剩下的 <span class="arithmatex">\(50 - 38 = \mathbf{12\text{ 步}}\)</span>（<strong><code>240 ms</code></strong>）就是你的保命缓冲——哪怕某次推理 p99 突然抖到 <span class="arithmatex">\(160 + 240 = 400\text{ ms}\)</span>，控制器依然有动作可执行、绝不断粮！</li>
+<li><strong>铁律三 · 留足抗 p99 抖动安全余量</strong>：账面上还多出来的 <span class="arithmatex">\(H_{\text{margin}} = H - (d + R + M) = 50 - 38 = \mathbf{12\text{ 步}}\)</span>（<strong><code>240 ms</code></strong>）绝不是浪费，而是专门用来吸收 p99 尾延迟的保命缓冲！哪怕某一次推理因为相机丢帧重试或显存抖动突然从 <code>160 ms</code> 飙到 <code>160 + 240 = 400 ms</code>，旧块依然撑得住，控制器零断粮！</li>
 </ol>
+<p><strong>例子（调参权衡）</strong>：为什么不把重规划间隔 <span class="arithmatex">\(R\)</span> 设成 1 步（每 20 ms 推一次）？因为推理本身要花 <code>160 ms</code>，单卡并发最多只有 <span class="arithmatex">\(1000 / 160 \approx 6.25\text{ Hz}\)</span>（即 <span class="arithmatex">\(R_{\min} = d = 8\)</span> 步）；而如果把 <span class="arithmatex">\(R\)</span> 拉得太大（比如 <span class="arithmatex">\(R = 40\)</span> 步），虽然省了 GPU 算力，但安全余量瞬间缩成 <span class="arithmatex">\(50 - (8+40+5) = -3\)</span> 步，<strong>还没等新块回来就必断粮！</strong> 工程上常取 <span class="arithmatex">\(R \approx 0.4 H \sim 0.5 H\)</span>，既保证每秒 2–4 次高频重规划跟得上环境变化，又留出 &gt; 200 ms 的安全余量。</p>
 <p><img alt="异步视野安全预算拆解" src="../figures/16-horizon-budget.png" />
 <em>图 16-2 · 50 步动作块预算拆解：过期 8 步 + 执行 25 步 + 平滑 5 步 = 38 步，留出 12 步（240 ms）专门吸收 p99 尾延迟抖动。</em></p>
+<p><strong>一句话</strong>：异步引擎的核心不是“算得比 20 ms 快”，而是用 <span class="arithmatex">\(H \ge d + R + M\)</span> 把 160 ms 延迟藏进视野里，并用剩余步数兜住 p99 尾延迟。</p>
 <hr />
-<h3 id="vs-rtc-2026-12-18">第二步：接缝防抽搐——线性混合 vs RTC 软遮罩引导（2026-12-18）</h3>
-<p>新块对齐当下后，因为看到了更近的相机画面，目标位置往往比旧块残余轨迹偏出几毫米。直接硬切会产生巨大的关节加速度尖峰（机械臂“抽搐”）：
-- <strong>例子</strong>：旧块剩余 3 步夹爪高度为 <code>[100, 102, 104] mm</code>，新块跳过前 <span class="arithmatex">\(d=8\)</span> 步后对应 <code>[112, 114, 116] mm</code>。
-  - <strong>硬切</strong>：单步直接从 100 跳到 112，跳变高达 <strong><code>12.0 mm</code></strong>；
-  - <strong><span class="arithmatex">\(M = 3\)</span> 步线性过渡</strong>（权重 <span class="arithmatex">\(w = 0.25, 0.50, 0.75\)</span>）：首步位置 <span class="arithmatex">\(0.75 \times 100 + 0.25 \times 112 = \mathbf{103.0\text{ mm}}\)</span>，单步仅走 <strong><code>3.0 mm</code></strong>，<strong>加速度尖峰立降 75%！</strong>
-- <strong>进阶方案：RTC（Real-Time Chunking）</strong>：线性混合在多峰场景下（旧块绕左、新块绕右）强行平均仍可能撞障。<strong>RTC</strong> 把旧块里已经不可逆的前 <span class="arithmatex">\(d\)</span> 步作为已知条件<strong>冻住</strong>，在 Flow Matching 去噪的每一步里用软遮罩引导（Inpainting Guidance）强迫新动作块从旧块尾巴<strong>自然生长出来</strong>，既平滑又不丢失多峰！</p>
+<h3 id="rtc-2026-12-18">第二步：接缝防抽搐——线性混合、指数加权与 RTC 软遮罩引导（2026-12-18）</h3>
+<p><strong>类比：高速并线——哪怕右侧车道更空，也不能方向盘一打到底 90 度横切过去，必须在几百米内斜着滑过去；如果两条路中间隔着水泥护栏（多峰障碍），甚至得提前在导航规划阶段就按当前车速重新算一条顺滑弧线。</strong></p>
+<p>新块跳过前 <span class="arithmatex">\(d\)</span> 步对齐当下后，因为看到了更新的相机画面（或者采样随机噪声不同），新块的当前目标位姿往往比旧块残余轨迹偏出几毫米甚至几厘米。如果直接硬切（Hard Switch），关节速度瞬间跃变、加速度冲成尖峰，轻则机械臂剧烈抖动、杯子洒水，重则触发电机过流保护！</p>
+<p>工程上有<strong>三代接缝平滑技术</strong>，一层比一层治本：</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>实现位置</th>
+<th>核心机制</th>
+<th>优点</th>
+<th>致命短板</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 线性 / 余弦混合（Linear / Cosine Blending）</strong></td>
+<td>引擎后处理（CPU 几微秒）</td>
+<td>交接 <span class="arithmatex">\(M\)</span> 步内按权重 <span class="arithmatex">\(w_k = \frac{k+1}{M+1}\)</span> 线性插值</td>
+<td>零推理开销、代码 5 行、与模型无关</td>
+<td><strong>多峰模式塌缩</strong>：旧块绕左、新块绕右时，平均结果直接撞向正中间的障碍物！</td>
+</tr>
+<tr>
+<td><strong>② 时间集成（Temporal Ensembling，ACT）</strong></td>
+<td>引擎后处理（CPU）</td>
+<td>维护多个历史重叠块，按指数衰减 <span class="arithmatex">\(e^{-m k}\)</span> 加权平均</td>
+<td>轨迹极其丝滑</td>
+<td>延迟滞后感强、同样怕多峰平均</td>
+</tr>
+<tr>
+<td><strong>③ RTC（Real-Time Chunking，Physical Intelligence）</strong></td>
+<td><strong>Flow Matching 去噪内部</strong></td>
+<td>把旧块里已不可逆的前 <span class="arithmatex">\(d\)</span> 步冻成条件，去噪每一步用<strong>软遮罩修补引导（Soft-Masked Inpainting Guidance）</strong>把新块尾巴自然“长”在旧块上</td>
+<td><strong>彻底保留多峰性</strong>（绝不撞障）且零接缝阶跃</td>
+<td>需要在去噪循环里多算一次梯度引导（约增耗 15%–25% 动作头时间）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>例子（线性混合手算，直观感受加速度尖峰降幅）</strong>：设旧块剩余 3 步夹爪高度为 <code>[100, 102, 104] mm</code>，新块跳过前 <span class="arithmatex">\(d=8\)</span> 步后对应 <code>[112, 114, 116] mm</code>：
+- <strong>硬切（<span class="arithmatex">\(M=0\)</span>）</strong>：第 0 步直接从 <code>100</code> 跳到 <code>112 mm</code>，单步位移阶跃 <strong><code>12.0 mm</code></strong>（在 20 ms 周期下相当于瞬间 <code>0.6 m/s</code> 的速度脉冲！）；
+- <strong><span class="arithmatex">\(M = 3\)</span> 步线性过渡</strong>（权重 <span class="arithmatex">\(w_0 = 0.25,\; w_1 = 0.50,\; w_2 = 0.75\)</span>）：
+  - 第 0 步：<span class="arithmatex">\(0.75 \times 100 + 0.25 \times 112 = \mathbf{103.0\text{ mm}}\)</span>（单步变化仅 <code>3.0 mm</code>）；
+  - 第 1 步：<span class="arithmatex">\(0.50 \times 102 + 0.50 \times 114 = \mathbf{108.0\text{ mm}}\)</span>（单步 <code>5.0 mm</code>）；
+  - 第 2 步：<span class="arithmatex">\(0.25 \times 104 + 0.75 \times 116 = \mathbf{113.0\text{ mm}}\)</span>（单步 <code>5.0 mm</code>）；
+  - <strong>首步加速度尖峰直接从 <code>12.0 mm</code> 骤降到 <code>3.0 mm</code>（暴降 75%！）</strong></p>
+<p>而 <strong>RTC 的核心直觉</strong>更妙：既然新块开始推理时，我们已经确切知道在接下来 <span class="arithmatex">\(d\)</span> 步（<code>160 ms</code>）内机械臂一定会按旧块的前 <span class="arithmatex">\(d\)</span> 步走下去，那为什么还要让模型“假装不知道”去盲猜新块前 <span class="arithmatex">\(d\)</span> 步，事后再硬揉？RTC 直接在 ODE 去噪的每一步，把前缀权重设成软衰减掩码 <span class="arithmatex">\(W = [1, \dots, 1, w_{\text{decay}}, \dots, 0]\)</span>，沿 <span class="arithmatex">\(\nabla_{A_t} \|W \odot (A_{\text{prev}} - \hat{A}_1)\|^2\)</span> 把新轨迹拉回旧轨迹的延续方向——如果旧块已经决定向左绕开杯子，新块就会顺理成章继续向左绕完！</p>
 <p><img alt="异步动作块接缝硬切 vs 平滑过渡对比" src="../figures/16-rtc-blending.png" />
 <em>图 16-1 · 硬切交接产生 14 mm 剧烈阶跃；经 M=3 步平滑/RTC 过渡后轨迹丝滑汇入新块，彻底消除机械臂抖动。</em></p>
+<p><strong>一句话</strong>：单峰轻量任务用 <span class="arithmatex">\(M\)</span> 步线性平滑即可把尖峰砍掉 75%；复杂多峰避障任务必须上 RTC，把平滑前移到去噪循环内部。</p>
 <hr />
-<h3 id="2026-12-18">第三步：看门狗与超时降级——生产级异步引擎的最后防线（2026-12-18）</h3>
-<p><strong>场景代码</strong>（带过期步跳过、线性平滑与看门狗超时降级的异步执行器骨架）：</p>
-<pre><code class="language-python">import time
+<h3 id="2026-12-18">第三步：看门狗、速度限幅与超时降级——生产级异步引擎的最后防线（2026-12-18）</h3>
+<p>在真机上，任何网络抖动、相机掉线、或者 GPU OOM 都可能导致新块迟迟不来。一个合格的异步动作执行器（Action Executor）必须把<strong>三道安全闸</strong>焊死在 50 Hz 出队路径上：</p>
+<ol>
+<li><strong>时间戳单调校验（Monotonic Clock）</strong>：永远用 <code>time.monotonic()</code>（Rust 的 <code>Instant::now()</code>）算延迟，<strong>绝不用</strong> <code>time.time()</code>——否则 NTP 对时一跳，看门狗当场误杀！</li>
+<li><strong>动态过期步计算</strong>：不要把 <code>delay_steps</code> 写死成常量 <code>8</code>，而要记录每个推理请求的<strong>拍照时间戳 <code>obs_ts</code></strong>，收包时实时计算 <code>delay_steps = ceil((now - obs_ts) * 50)</code>，哪怕某帧多抖了 40 ms 也能精准对齐当下；</li>
+<li><strong>看门狗 + 软阻尼急停（Watchdog + Damped Stop）</strong>：一旦超过 <code>watchdog_ms</code>（如 400 ms）没收到新块、或队列见底，执行器返回 <code>None</code>，底层 500 Hz 伺服立刻按最大安全减速度把关节速度平滑归零并保持当前位姿（<strong>绝不能直接断电松闸</strong>，否则机械臂受重力下砸会砸坏设备和工件！）。</li>
+</ol>
+<p><strong>场景代码</strong>（带动态过期步对齐、线性平滑、单步速度限幅与看门狗超时降级的异步执行器骨架）：</p>
+<pre><code class="language-python">import math
+import time
 
 class AsyncActionExecutor:
-    def __init__(self, blend_m: int = 3, watchdog_ms: float = 400.0):
-        self.queue, self.blend_m, self.watchdog_ms = [], blend_m, watchdog_ms
+    def __init__(self, freq_hz: float = 50.0, blend_m: int = 3, watchdog_ms: float = 400.0, max_step_delta: float = 5.0):
+        self.freq_hz, self.blend_m, self.watchdog_ms = freq_hz, blend_m, watchdog_ms
+        self.max_step_delta = max_step_delta
+        self.queue: list[float] = []
+        self.last_cmd: float | None = None
         self.last_chunk_ts = time.monotonic()
 
-    def push_chunk(self, chunk: list[float], delay_steps: int) -&gt; None:
-        fresh = chunk[delay_steps:]                         # 1. 跳过过期 d 步对齐当下
+    def push_chunk(self, chunk: list[float], obs_ts: float) -&gt; bool:
+        now = time.monotonic()
+        delay_steps = math.ceil((now - obs_ts) * self.freq_hz)  # 1. 按真实拍照时间戳动态算过期步 d
+        if delay_steps &gt;= len(chunk):
+            return False                                        # 整块都过期了，直接丢弃防时光倒流
+        fresh = list(chunk[delay_steps:])
         m = min(self.blend_m, len(self.queue), len(fresh))
-        for k in range(m):                                  # 2. 交接处平滑过渡防抽搐
+        for k in range(m):                                      # 2. 交接处 M 步线性平滑防抽搐
             w = (k + 1) / (m + 1)
             fresh[k] = (1.0 - w) * self.queue[k] + w * fresh[k]
         self.queue = fresh
-        self.last_chunk_ts = time.monotonic()
+        self.last_chunk_ts = now
+        return True
 
     def pop_action_50hz(self) -&gt; float | None:
         if (time.monotonic() - self.last_chunk_ts) * 1000.0 &gt; self.watchdog_ms or not self.queue:
-            return None                                     # 3. 触发看门狗：底层进入阻尼减速急停！
-        return self.queue.pop(0)
+            return None                                         # 3. 触发看门狗：底层进入阻尼减速保位！
+        cmd = self.queue.pop(0)
+        if self.last_cmd is not None:                           # 4. 硬件级单步位移限幅（Slew-Rate Limiter）
+            cmd = max(self.last_cmd - self.max_step_delta, min(self.last_cmd + self.max_step_delta, cmd))
+        self.last_cmd = cmd
+        return cmd
 </code></pre>
-<p><strong>一句话</strong>：异步引擎用 <span class="arithmatex">\(H \ge d + R + M\)</span> 把延迟藏进视野，用 RTC/线性过渡抹平接缝，用看门狗兜底极端超时。</p>
+<p><strong>一句话</strong>：异步引擎用 <span class="arithmatex">\(H \ge d + R + M\)</span> 把延迟藏进视野，用 RTC/线性过渡抹平接缝，用单调时钟看门狗与速度限幅兜底极端超时。</p>
 <hr />
 <h3 id="rtc-240-ms">动画演示：异步 RTC 流水线与 240 ms 抗抖动余量</h3>
 <p><img alt="异步推理与 RTC 平滑衔接" src="../animations/16-async-rtc-pipeline.gif" /></p>

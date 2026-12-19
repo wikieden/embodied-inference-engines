@@ -324,12 +324,12 @@ def profile_vla_three_stages(vit, vlm_prefill, action_expert, images, tokens, no
         &quot;total_ms&quot;: e0.elapsed_time(e3),
     }
 </code></pre>
-<p>把这张图拉远，就是我们整本书 20 章要一块一块亲手拼出来的<strong>具身与多模态推理引擎五件套</strong>：
+<p>把这张图拉远，就是我们整本书 25 章要一块一块亲手拼出来的<strong>具身与多模态推理引擎五件套</strong>：
 1. <strong>图编译与零开销运行时</strong>（第 2–4 章）：ONNX / TensorRT 融合、CUDA Graph、PagedAttention / RadixAttention；
 2. <strong>多模态视觉与前缀管线</strong>（第 5–8 章）：GPU 预处理、视觉 Token 剪枝、跨帧复用、EPD 分离；
-3. <strong>生成式动作头加速与量化</strong>（第 9–12 章）：KV 冻结 Kernel、少步采样与特征缓存、混合精度量化避坑；
-4. <strong>实时异步调度与端云协同</strong>（第 13–16 章）：双系统隔离、RTC 异步平滑、端云双流与 WAM 实时引擎；
-5. <strong>工业栈剖析与手写 Mini 引擎</strong>（第 17–20 章）：引擎选型、Nsight 排障、<code>openpi</code> / GR00T 2 解剖与本机 Mini VLA 引擎。</p>
+3. <strong>生成式动作头加速、算子精度与投机解码</strong>（第 9–14 章）：KV 冻结 Kernel、少步采样与特征缓存、混合精度量化内核、后训练↔推理算子对齐与六大 Badcase、投机解码；
+4. <strong>实时异步调度与端云/世界模型引擎</strong>（第 15–18 章）：双系统隔离、RTC 异步平滑、端云双流看门狗与 WAM 实时引擎；
+5. <strong>开源全景、流派差异、多服务异构调度与理想引擎蓝图</strong>（第 19–25 章）：9 大开源引擎、Nsight/SNR 排障、工业栈剖析、四大流派优化矩阵、Isaac ROS + GR00T 2 多服务 GPU+NPU 排班与 <code>EmbodiedRT</code> RFC 原型。</p>
 <p><strong>一句话</strong>：先用 GPU Event 量准三段谁在拖后腿，再按图编译、运行时、视觉、动作头、实时调度五层逐个击破。</p>
 <hr />
 <h3 id="thor-58">动画演示：三段异构瓶颈与 Thor 5.8 倍加速瀑布</h3>

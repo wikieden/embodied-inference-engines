@@ -154,19 +154,57 @@ jupyter lab ch06_vision_token_pruning.ipynb</code></pre><p>也可以下载后直
 <p><img alt="视觉 Token 剪枝的线性与二次项收益曲线" src="../figures/06-token-pruning-curve.png" />
 <em>图 6-1 · 视觉 Token 保留率 <span class="arithmatex">\(r\)</span> 越低，自注意力二次项 <span class="arithmatex">\(N^2\)</span> 下降越剧烈；保留 50% 时注意力计算量直接落到 27%。</em></p>
 <hr />
-<h3 id="token-2026-12-18">第二步：怎么决定哪些视觉 Token 该留、哪些该扔？（三条主流路线）（2026-12-18）</h3>
-<p>乱扔 Token 会把机械臂要抓的小螺丝扔掉，推理引擎里真正能落地的有三条路线：
-1. <strong>浅层注意力剪枝（FastV 路线）</strong>：实验发现 VLM 到了第 2–3 层，视觉 Token 收到的注意力权重就已经高度集中在前景物体和夹爪上。引擎在跑完第 <span class="arithmatex">\(K\)</span> 层（如第 2 层）后，按文本/指令对各视觉 Token 的平均注意力得分取 Top-<span class="arithmatex">\(r\)</span>，直接把低分背景 Token 从后续 26 层的序列里踢出去（<strong>完全免重训</strong>）。
-2. <strong>相似块合并（ToMe / Token Merging）</strong>：不直接丢弃，而是把相邻或余弦相似度极高的背景 patch 两两求平均合二为一，保留全局光照与桌面颜色信息。
-3. <strong>动态分辨率 / 空间池化（Pixel Shuffle / 2×2 Pooling）</strong>：如 Qwen2-VL / InternVL，在进 VLM 前先用 <span class="arithmatex">\(2 \times 2\)</span> 空间合并直接把视觉 Token 砍成 <span class="arithmatex">\(1/4\)</span>（<span class="arithmatex">\(256 \to 64\)</span>），需要训练期配合。</p>
+<h3 id="token-2026-12-18">第二步：怎么决定哪些视觉 Token 该留、哪些该扔？（三条主流路线对比）（2026-12-18）</h3>
+<p>乱扔 Token 会把机械臂要抓的小螺丝、透明杯口直接扔掉，导致真机闭环抓空。推理引擎里真正能落地的视觉压缩有三条主流路线：</p>
+<table>
+<thead>
+<tr>
+<th>压缩路线</th>
+<th>触发位置</th>
+<th>需要重训？</th>
+<th>核心机制</th>
+<th>具身场景优缺点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 浅层注意力剪枝（FastV）</strong></td>
+<td>VLM 第 2–3 层后</td>
+<td><strong>免重训</strong></td>
+<td>按文本/指令对各视觉 Token 的平均注意力得分取 Top-<span class="arithmatex">\(r\)</span>，踢掉低分背景块</td>
+<td>开箱即用；但需提前保留 <code>attn_weights</code>（与标准 FlashAttention 不直接兼容，需轻量打分核）</td>
+</tr>
+<tr>
+<td><strong>② 相似块合并（ToMe）</strong></td>
+<td>ViT 内部各层</td>
+<td><strong>免重训</strong></td>
+<td>把余弦相似度极高的背景 patch 两两求平均合二为一</td>
+<td>保留桌面全局光照与颜色分布，比硬丢更温和</td>
+</tr>
+<tr>
+<td><strong>③ 空间池化 / 动态分辨率（Pixel Shuffle / 2×2 Pooling）</strong></td>
+<td>ViT → Projector 之间</td>
+<td><strong>需训练期配合</strong></td>
+<td>把相邻 <span class="arithmatex">\(2\times 2\)</span> 四个 patch 拼接投影成 1 个 Token（<span class="arithmatex">\(256 \to 64\)</span>，直接砍成 <span class="arithmatex">\(1/4\)</span>）</td>
+<td><strong>形状 100% 静态、最友好 CUDA Graph</strong>，Qwen2-VL / InternVL 标配</td>
+</tr>
+</tbody>
+</table>
+<p><strong>具身真机的一条黄金安全边界（分层视角保护）</strong>：
+机器人身上的头顶全局相机（拍大面积白墙和静止桌面）可以大胆剪掉 50%–65%；但<strong>左右腕部近景相机（Wrist Camera）</strong>直接盯着夹爪指尖与物体的毫米级接触点，<strong>工程上必须把腕部相机的保底保留率锁在 80%–100%</strong>，宁可多算 2 ms，绝不在指尖附近瞎剪！</p>
+<p><strong>一句话</strong>：能训练期用 2×2 空间池化就先静态压缩；免训推理剪枝则遵循“头顶全局大胆剪、腕部近景死守底线”。</p>
 <hr />
-<h3 id="vla-cache2026-12-18">第三步：具身专属杀手锏——跨帧视觉缓存（VLA-Cache）（2026-12-18）</h3>
+<h3 id="vla-cache2026-12-18">第三步：具身专属杀手锏——跨帧视觉缓存（VLA-Cache）与静态图调和（2026-12-18）</h3>
 <p><strong>类比：视频编码里的 I 帧和 P 帧。</strong> 通用 VLM 每次面对的都是两张毫不相干的网图，但机器人相机以 10–30 Hz 连续拍同一个工位——<strong>相邻两帧之间，70% 以上的桌面、背景和未触碰物体像素几乎完全一致！</strong></p>
 <p><strong>VLA-Cache 机制</strong>：引擎维护上一帧的视觉 patch 特征与对应的各层 KV。新的一帧到来时：
 1. 计算当前帧每个 patch 与上一帧同位置 patch 的余弦相似度（或像素差）；
 2. 相似度 <span class="arithmatex">\(&gt; \tau\)</span>（如 <span class="arithmatex">\(0.98\)</span>）的静止背景 patch <strong>直接跳过 VLM 计算，原样复用上一帧的 KV</strong>；
 3. 只把运动中的机械臂、夹爪和目标物体对应的少量 patch（例如 30%）送进 VLM 做局部更新！</p>
 <p><strong>例子</strong>：<span class="arithmatex">\(N_{\text{vis}} = 768\)</span> 个 patch 中，70% 背景静止不动，引擎每帧只需重算 <span class="arithmatex">\(768 \times 30\% \approx \mathbf{230}\)</span> 个运动 patch，<strong>每帧 VLM Prefill 直接省掉 70% 的视觉计算量！</strong></p>
+<p><strong>核心工程难题：动态变化块数 vs CUDA Graph 固定形状怎么调和？</strong>
+如果这帧变了 180 个 patch、下帧变了 310 个 patch，张量形状帧帧都在变，第 3 章的 CUDA Graph 会直接罢工！工业界用两种极其聪明的手法化解冲突：
+- <strong>手法 A · 固定预算 Top-K（Fixed-K Gather）</strong>：不管实际变了多少，每帧<strong>固定挑出变化最剧烈的 Top-256 个 patch</strong> 送进静态 VLM 子图，算完再原地 Scatter 回对应槽位——形状永远固定为 <code>256</code>，100% 兼容 CUDA Graph！
+- <strong>手法 B · 静态分桶（Shape Bucketing）</strong>：只预录 <code>[192, 384, 768]</code> 三张 Graph，按变化数向上对齐进最近的桶，并强制每 <span class="arithmatex">\(T_{\text{refresh}} = 10\)</span> 帧走一次 <code>768</code> 桶做全量 I 帧刷新，防止光照缓慢变化导致误差累积！</p>
 <p><img alt="跨帧视觉缓存网格示意图" src="../figures/06-cross-frame-cache.png" />
 <em>图 6-2 · 机器人操作视频的相邻两帧：蓝色静止背景块直接复用上一帧 KV，仅红色运动机械臂与目标物体区域（约 30%）进入重算。</em></p>
 <p><strong>场景代码</strong>（不到 15 行实现“跨帧变化检测 + Top-K 重要 Token 筛选”的核心掩码逻辑）：</p>

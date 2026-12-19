@@ -143,21 +143,30 @@ jupyter lab ch23_paradigm_diff_wam_vs_edge.ipynb</code></pre><p>也可以下载�
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="85-vs-706-2026-12-18">第一步：算力光谱的两极反差——85% 重模型 vs 70.6% 系统毛刺！（2026-12-18）</h3>
-<p><strong>类比：重载货运火车（WAM）拼的是发动机马力；百米短跑运动员（端侧小模型）拼的是起跑反应时间！</strong></p>
-<p>看一组极其震撼的端到端延迟剖面对比：
-- <strong>流派 ③ · 视频世界模型 WAM（GR00T 2 / Self Forcing，124 ms 级）</strong>：
-  - 高达 <strong>85%</strong> 的耗时全部压在<strong>超长时空 DiT 算力墙、滚动 KV 显存墙与 Causal VAE 解码</strong>上；
-  - 核心打法：视频编码后台预取 + 滚动 KV 窗口（防 625× 算力爆炸）+ 时空稀疏/步间缓存 + VAE 空间分块并行（或真机控制直接旁路丢弃 VAE Decoder）+ 多卡上下文并行（CP）。
-- <strong>流派 ④ · 纯端侧小模型 / 经典与隐空间策略（SmolVLA、Gemini On-Device、ACT、Diffusion Policy、VLA-JEPA）</strong>：
-  - 模型本身极小（100M–1B），GPU 纯计算只要 <strong><code>6.0 ms</code></strong>！
-  - 可一旦直接用默认 Python 跑上车：CPU <code>PIL</code> 预处理花 <strong><code>9.6 ms</code></strong> + Eager 发令墙花 <strong><code>4.8 ms</code></strong> → 总耗时 <strong><code>20.4 ms</code></strong>！<strong>非模型系统开销竟然高达 <code>14.4 / 20.4 = 70.6%</code>！</strong>
-  - 这时候跑去折腾 4-bit 量化最多把 6 ms 压到 4 ms（收益微乎其微还掉点）；但只要按第 3、5 章把预处理搬进 GPU + 整图录 CUDA Graph（把系统开销压到 <code>1.0 ms</code>），端到端直接从 <code>20.4 ms</code> 压到 <strong><code>7.0 ms</code>（快 <span class="arithmatex">\(2.91\times\)</span> 且零掉点！）</strong>。
-  - <strong>隐空间世界模型（如 VLA-JEPA）的独门红利</strong>：训练期用世界模型当老师监督表征，<strong>推理期直接整块删掉世界模型分支</strong>，享受世界模型的泛化力却付 0 ms 推理代价！</p>
+<p><strong>类比：重载货运火车（视频 WAM）拼的是车头牵引马力；百米短跑运动员（端侧小模型）拼的是听到枪响那一瞬间的起跑反应时间！</strong></p>
+<p>站在具身大模型算力光谱的最左端和最右端，<strong>流派 ③（视频世界模型 WAM）</strong>和<strong>流派 ④（纯端侧小模型 / 隐空间策略）</strong>呈现出了令人震撼的极端反差：</p>
+<h4 id="1-3-wamgr00t-2-cosmos-self-forcing124-ms">1. 流派 ③ · 视频世界模型 WAM（GR00T 2 / Cosmos / Self Forcing，124 ms 级）</h4>
+<ul>
+<li><strong>瓶颈剖面</strong>：高达 <strong>85%</strong> 的端到端耗时全部死压在<strong>超长时空 DiT 算力墙、滚动 KV 显存墙与 3D Causal VAE 编解码</strong>上，系统杂项占比不到 15%；</li>
+<li><strong>核心打法</strong>：① 后台独立 Stream 提前做 Video VAE Encoder 预取；② 第 0 帧 Attention Sink + 环形滚动 KV 窗口（杜绝连续运行 100 秒时 625× 算力爆炸）；③ 步间特征缓存（TeaCache / DeepCache）+ 去噪步数蒸馏（<code>2v4a → 1v2a</code>）；④ <strong>真机控制直接旁路丢弃 45 ms 的 Video VAE Decoder</strong>（交互仿真则上 Tiled Spatial Parallel VAE）；⑤ 超长多视角视频在多卡机房上开 Ulysses / Ring Attention 上下文并行（CP）。</li>
+</ul>
+<h4 id="2-4-smolvlagemini-on-deviceactdiffusion-policyvla-jepa">2. 流派 ④ · 纯端侧小模型 / 经典与隐空间策略（SmolVLA、Gemini On-Device、ACT、Diffusion Policy、VLA-JEPA）</h4>
+<ul>
+<li><strong>反直觉真相</strong>：这类模型参数量只有 <code>100M–1B</code>，在 Jetson Orin/Thor 上模型本身纯 GPU 计算只需要 <strong><code>6.0 ms</code></strong>！可一旦团队直接拿默认 Python 跑上车，实测总延迟竟然高达 <strong><code>20.4 ms</code></strong>——时间全漏去了哪？</li>
+<li>CPU <code>PIL / OpenCV</code> 做 3 路图像 Resize + 归一化 + H2D 拷贝：<strong><code>9.6 ms</code></strong>；</li>
+<li>PyTorch Eager 逐算子提交几百个微小 CUDA Kernel 的 CPU 发令墙：<strong><code>4.8 ms</code></strong>；</li>
+<li>模型本身纯 GPU 计算：<code>6.0 ms</code>。</li>
+<li>算一笔扎心的账：</li>
+</ul>
+<p>$<span class="arithmatex">\(\text{Sys Share} = \frac{T_{\text{pre}} + T_{\text{launch}}}{T_{\text{model}} + T_{\text{pre}} + T_{\text{launch}}} = \frac{9.6 + 4.8}{6.0 + 9.6 + 4.8} = \frac{14.4}{20.4} = \mathbf{70.6\%}\)</span>$</p>
+<p><strong>整整七成时间死在了模型之外的系统毛刺里！</strong> 如果此时新手去苦熬两周做 INT4 量化，把模型纯计算从 <code>6.0 ms</code> 压到 <code>4.0 ms</code>，总延迟只从 <code>20.4 ms</code> 降到 <code>18.4 ms</code>（仅快 9.8%，还白白掉精度）；相反，只要按第 3、5 章把预处理搬进 GPU 融合核 + 整图录进单张 CUDA Graph（系统开销 <code>14.4 → 1.0 ms</code>），总延迟瞬间从 <code>20.4 ms</code> 暴降到 <strong><code>7.0 ms</code>（快 <span class="arithmatex">\(2.91\times\)</span> 且零掉点！）</strong>。
+- <strong>隐空间世界模型（如 VLA-JEPA）的独门架构红利</strong>：训练期用潜空间世界模型当老师监督视觉表征去预测未来特征，<strong>推理部署时直接整块删除世界模型预测头</strong>——模型既继承了世界模型的物理泛化力，上车时却付 <strong><code>0 ms</code></strong> 推理代价！</p>
 <p><img alt="WAM vs 端侧小模型延迟占比极端反差" src="../figures/23-wam-vs-edge-breakdown.png" />
 <em>图 23-1 · WAM 85% 耗在重型模型本身；端侧小模型 70.6% 却死在 CPU 预处理与发令墙——优化之前不看流派剖面，全做无用功！</em></p>
+<p><strong>一句话</strong>：WAM 拼的是算力、滚动显存与 VAE 旁路；端侧小模型拼的是把 70% 的预处理和发令墙彻底消灭，绝不要盲目给 6 ms 小模型上 4-bit 量化。</p>
 <hr />
 <h3 id="2026-12-18">第二步：四大模型流派推理优化一页终极决策矩阵（2026-12-18）</h3>
-<p>把全书 23 章浓缩进这一张终极对照表——今后拿到任何一篇新论文或新开源模型，30 秒对号入座：</p>
+<p>把全书第 1–23 章浓缩进这一张终极对照矩阵——今后拿到任何一篇新论文或新开源具身模型，先判定它属于四大流派中的哪一派（或哪两派的混合），30 秒就能开出精准药方：</p>
 <table>
 <thead>
 <tr>
@@ -171,7 +180,7 @@ jupyter lab ch23_paradigm_diff_wam_vs_edge.ipynb</code></pre><p>也可以下载�
 <tbody>
 <tr>
 <td><strong>Paged / Radix KV</strong></td>
-<td><strong>★ 核心</strong>（多轮复用）</td>
+<td><strong>★ 核心</strong>（多轮前缀复用）</td>
 <td>重要（静态指令复用）</td>
 <td>重要（滚动 KV 窗口）</td>
 <td>—</td>
@@ -188,7 +197,7 @@ jupyter lab ch23_paradigm_diff_wam_vs_edge.ipynb</code></pre><p>也可以下载�
 <td>可选</td>
 <td><strong>★ 核心</strong>（6.48× + 2.5×）</td>
 <td>重要（视频步复用）</td>
-<td>可选（DP 适用）</td>
+<td>可选（Diffusion Policy 适用）</td>
 </tr>
 <tr>
 <td><strong>时空稀疏 + VAE 并行/旁路</strong></td>
@@ -215,12 +224,13 @@ jupyter lab ch23_paradigm_diff_wam_vs_edge.ipynb</code></pre><p>也可以下载�
 </table>
 <p><img alt="四大模型流派推理优化一页决策矩阵" src="../figures/23-four-paradigms-matrix.png" />
 <em>图 23-2 · 四大模型流派推理优化优先级热力图（★ 核心必做）。</em></p>
+<p><strong>一句话</strong>：一张决策矩阵打通四大流派——先定流派剖面、再按 ★ 核心项从高到低依次下手，绝不做阿姆达尔收益不到 10% 的无用功。</p>
 <hr />
-<h3 id="24-2026-12-18">第三步：为什么现有引擎都缺一块拼图？（引出终章第 24 章）（2026-12-18）</h3>
-<p>看完这 23 章，一个行业空白已经清晰地浮出水面：
-- <code>vLLM / SGLang</code> 为<strong>流派 ① 云端文本吞吐</strong>而生，缺少硬实时异步动作队列、GPU 相机融合预处理与动作专家整段 CUDA Graph；
-- <code>TensorRT</code> 为<strong>静态单图编译</strong>而生，缺少多轮 Radix Prefix Cache、动态异步 RTC 与 RL 训推一致性门禁；
-- <code>LeRobot</code> 为<strong>科研快迭代</strong>而生，困在 Python GIL、未融合预处理与高 p99 抖动里。</p>
+<h3 id="2425-2026-12-18">第三步：为什么现有引擎都缺一块拼图？（引出第 24–25 章）（2026-12-18）</h3>
+<p>拉远看全书 23 章，一个巨大的行业空白已经清晰地浮出水面——市面上每一款经典引擎都在自己的主战场做到了极致，却<strong>没有任何一款引擎原生面向具身智能的全栈需求</strong>：
+- <strong><code>vLLM / SGLang</code></strong> 为<strong>流派 ① 云端文本高吞吐</strong>而生：Continuous Batching 和 RadixAttention 天下无敌，但缺少硬实时异步动作队列（RTC）、GPU 相机融合预处理、动作专家整段 CUDA Graph 以及 50 Hz 看门狗；
+- <strong><code>TensorRT</code></strong> 为<strong>静态单图编译</strong>而生：机载延迟无可挑剔，但缺少多轮对话 Radix Prefix Cache、动态异步流派编排以及 RL 训推一致性 SNR 门禁；
+- <strong><code>LeRobot</code></strong> 为<strong>科研快迭代</strong>而生：接真机最快，但困在 Python GIL、未融合预处理和高 p99 抖动里，离量产机载还有一条鸿沟。</p>
 <p><strong>场景代码</strong>（流派 ④ 端侧小模型 / VLA-JEPA 上车前的“三件套清理”：砍掉训练期辅助世界模型头 + GPU 融合预处理 + 整图 CUDA Graph）：</p>
 <pre><code class="language-python">def build_edge_small_policy(checkpoint):
     # 1. 推理期直接丢弃 VLA-JEPA 的潜空间世界模型预测头（0 ms 额外开销！）
@@ -233,8 +243,8 @@ jupyter lab ch23_paradigm_diff_wam_vs_edge.ipynb</code></pre><p>也可以下载�
         static_action = model(imgs)                         # 6.0 ms 纯计算，零发令墙
     return g, static_u8, static_action
 </code></pre>
-<p><strong>下一章（第 24 章）</strong>我们先攻克真机上 Isaac ROS + GR00T 2 + ASR/TTS 多服务同机抢卡与异构 GPU+NPU 排班难题，再在<strong>终章第 25 章</strong>把全书思想收束成<strong>可立项开源的理想具身专用推理引擎架构蓝图（RFC）+ 本机可跑 Mini 原型</strong>！</p>
-<p><strong>一句话</strong>：WAM 拼时空稀疏与 VAE 旁路，端侧小模型拼预处理与零发令墙；手握四大流派决策矩阵，你就具备了架构下一代具身专用推理引擎的全局视野。</p>
+<p><strong>接下来两章</strong>：在<strong>第 24 章</strong>我们先攻克真机上 Isaac ROS + GR00T 2 + ASR/TTS 多服务同机抢卡与异构 GPU+NPU 排班难题；最后在<strong>终章第 25 章</strong>把全书思想收束成<strong>可立项开源的理想具身专用推理引擎架构蓝图（EmbodiedRT RFC）+ 本机可跑 Mini 原型</strong>！</p>
+<p><strong>一句话</strong>：WAM 拼时空稀疏与 VAE 旁路，端侧小模型拼预处理与零发令墙；看清现有引擎的三块拼图缺口，你就做好了设计下一代具身专用推理引擎的准备。</p>
 <hr />
 <h3 id="wam-vs">动画演示：WAM vs 端侧小模型的极端延迟剖面反差</h3>
 <p><img alt="流派对比（二）：WAM vs 端侧小模型" src="../animations/23-wam-vs-edge.gif" /></p>
@@ -250,7 +260,7 @@ jupyter lab ch23_paradigm_diff_wam_vs_edge.ipynb</code></pre><p>也可以下载�
 <blockquote>
 <p>作答：（待作答）</p>
 </blockquote>
-<p><strong>题 3</strong>（开放设计题，衔接第 24 章）：如果要由你牵头开源一个<strong>具身专用推理引擎</strong>（补齐 vLLM、TensorRT 和 LeRobot 之间的空白），你认为它最不可替代的 <strong>3 个核心特性</strong> 是什么？</p>
+<p><strong>题 3</strong>（开放设计题，衔接第 25 章）：如果要由你牵头开源一个<strong>具身专用推理引擎</strong>（补齐 vLLM、TensorRT 和 LeRobot 之间的空白），你认为它最不可替代的 <strong>3 个核心特性</strong> 是什么？</p>
 <blockquote>
 <p>作答：（待作答）</p>
 </blockquote>
@@ -283,9 +293,9 @@ jupyter lab ch23_paradigm_diff_wam_vs_edge.ipynb</code></pre><p>也可以下载�
 <td>理解 VLA-JEPA 如何在推理期享受世界模型红利却零推理开销</td>
 </tr>
 <tr>
-<td>终章预告 · 第 24 章</td>
-<td><code>inference-engines/notes/lessons/README.md</code></td>
-<td>准备将全书 23 章收束成理想具身专用推理引擎 RFC 蓝图</td>
+<td>终章预告 · 第 25 章</td>
+<td><a href="../lessons/25-ideal-embodied-engine-rfc.html">25-ideal-embodied-engine-rfc.md</a></td>
+<td>把全书 24 章收束成理想具身专用推理引擎 RFC 蓝图与 Mini 原型</td>
 </tr>
 </tbody>
 </table>

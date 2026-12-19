@@ -151,7 +151,46 @@ jupyter lab ch02_graph_ir_and_fusion.ipynb</code></pre><p>也可以下载后直�
 1. <strong>常量折叠（Constant Folding）</strong>：把推理期不变的权重缩放、位置编码表（RoPE cos/sin）在编译期直接算死成常量；
 2. <strong>死代码消除（Dead Code Elimination）</strong>：删掉训练期残留的 Dropout、辅助损失分支和无用转置；
 3. <strong>布局统一（Layout Propagation）</strong>：避免在卷积（偏好 NHWC）和线性层之间来回做无意义的 <code>Transpose</code>。</p>
-<p><strong>一句话</strong>：计算图 IR 把“逐行执行的 Python 脚本”变成“全局可见的数据流地图”，后面的融合与挑核才有了施展空间。</p>
+<p>工程里最常打交道的三条图编译路线各有脾气，选型时看清它们的边界：</p>
+<table>
+<thead>
+<tr>
+<th>编译路线</th>
+<th>IR 来源</th>
+<th>编译耗时</th>
+<th>单请求推理极限</th>
+<th>动态形状友好度</th>
+<th>在具身里的最佳定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>torch.compile</code>（TorchInductor）</strong></td>
+<td>PyTorch FX / Dynamo</td>
+<td>几十秒（首次 JIT）</td>
+<td>高（自动生成 Triton 融合核）</td>
+<td>较好（支持 <code>dynamic=True</code>）</td>
+<td>科研快迭代、云端工作站快速提速（改动最小）</td>
+</tr>
+<tr>
+<td><strong>ONNX Runtime</strong></td>
+<td>标准化 <code>.onnx</code> 图</td>
+<td>秒级</td>
+<td>中高（依赖底层 EP）</td>
+<td>好</td>
+<td>跨芯片/国产/高通 NPU 异构部署（见第 19 章）</td>
+</tr>
+<tr>
+<td><strong>TensorRT（<code>.engine</code>）</strong></td>
+<td>ONNX / Network API</td>
+<td>2–10 分钟（真卡实测挑核）</td>
+<td><strong>最高（Myelin 极限融合）</strong></td>
+<td>偏弱（靠静态 Profile 分桶）</td>
+<td><strong>机载 Jetson Thor/Orin 量产闭环首选！</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>一句话</strong>：计算图 IR 把“逐行执行的 Python 脚本”变成“全局可见的数据流地图”，后面的融合、布局统一与硬件挑核才有了施展空间。</p>
 <hr />
 <h3 id="operator-fusion-571-2026-12-18">第二步：算子融合（Operator Fusion）——为什么合体就能砍掉 57.1% 访存？（2026-12-18）</h3>
 <p><strong>类比：把菜端回冰箱再拿出来炒。</strong> GPU 的片外显存（HBM）容量大但慢（带宽几百 GB/s），片上寄存器和 SRAM 极小但快几十倍（十几 TB/s）。在未融合的 Eager 模式下，每算完一个逐元素或归约小算子，GPU 就把结果写回 HBM，下一个算子再从 HBM 读回来——<strong>90% 的时间全浪费在来回搬运中间张量上！</strong></p>

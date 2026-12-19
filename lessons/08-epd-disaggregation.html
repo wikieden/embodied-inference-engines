@@ -166,14 +166,57 @@ jupyter lab ch08_epd_disaggregation.ipynb</code></pre><p>也可以下载后直�
 <p>在同机共享内存（SHM）或 NVLink / 100 Gbps RDMA 上，3.15 MB 的传输耗时不到 <strong>0.3–0.5 ms</strong>，几乎可以忽略！
 2. <strong>切在 P → D 之间（传 3B VLM 全量 KV Cache）</strong>：设 28 层、GQA 4 个 KV 头、每头 128 维、序列长 800（K + V 共 2 份）：</p>
 <p>$<span class="arithmatex">\(M_{\text{kv}} = 2 \times 28 \times 4 \times 128 \times 800 \times 2 = 45{,}875{,}200\text{ B} \approx \mathbf{45.88\text{ MB}}\)</span>$</p>
-<p><strong>ViT Embedding（3.15 MB）比全量 KV Cache（45.88 MB）整整轻了 <span class="arithmatex">\(14.6\times\)</span>！</strong> 这就是为什么哪怕在只有普通局域网或单机多卡 PCIe 的边缘机房里，<strong>先做 E 分离（传 Embedding）</strong> 的工程门槛远低于全量 P/D 分离（传 KV Cache）。</p>
+<p><strong>ViT Embedding（3.15 MB）比全量 KV Cache（45.88 MB）整整轻了 <span class="arithmatex">\(14.6\times\)</span>！</strong> 把这两种切分点放进不同互联介质里算一下传输耗时，选型边界瞬间清晰：</p>
+<table>
+<thead>
+<tr>
+<th>互联介质</th>
+<th>有效带宽</th>
+<th>传 ViT Embedding（3.15 MB）</th>
+<th>传 3B 全量 KV Cache（45.88 MB）</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>同机 NVLink / CUDA IPC</strong></td>
+<td>~400 GB/s</td>
+<td><code>0.008 ms</code></td>
+<td><code>0.11 ms</code></td>
+<td>两者都无压力</td>
+</tr>
+<tr>
+<td><strong>同机房 100 Gbps RDMA</strong></td>
+<td>~12 GB/s</td>
+<td><code>0.26 ms</code></td>
+<td><code>3.82 ms</code></td>
+<td>E/P/D 全分离最佳舞台</td>
+</tr>
+<tr>
+<td><strong>工厂 10 Gbps 万兆局域网</strong></td>
+<td>~1.2 GB/s</td>
+<td><strong><code>2.6 ms</code>（可用）</strong></td>
+<td><code>38.2 ms</code>（太慢！）</td>
+<td><strong>只做 E 分离，绝不做跨机 P/D 分离</strong></td>
+</tr>
+<tr>
+<td><strong>无线 Wi-Fi（~300 Mbps）</strong></td>
+<td>~37 MB/s</td>
+<td><code>85 ms</code>（偏慢）</td>
+<td><code>1,240 ms</code>（瘫痪！）</td>
+<td>改传 H.265 压缩视频或自然语言子指令（见第 17 章）</td>
+</tr>
+</tbody>
+</table>
 <p><img alt="ViT Embedding vs 全量 KV Cache 传输体积对比" src="../figures/08-epd-transfer.png" />
 <em>图 8-2 · 跨节点传输体积对比：ViT 输出 Embedding 仅 3.15 MB，几乎与原始 3 路 RGB 图（2.76 MB）相当，比 3B VLM 全量 KV Cache（45.88 MB）轻 14.6 倍。</em></p>
+<p><strong>一句话</strong>：先算清互联带宽账——10G 局域网足以支撑 E 分离（3.15 MB），但跨机全量 P/D 分离（45.88 MB+）必须有 100G RDMA 或 NVLink 托底。</p>
 <hr />
-<h3 id="e-pd-2026-12-18">第三步：E 节点和 P/D 节点按什么比例配卡？（2026-12-18）</h3>
+<h3 id="e-pd-2026-12-18">第三步：E 节点和 P/D 节点按什么比例配卡？（以及单卡机器人怎么借用）（2026-12-18）</h3>
 <p>分离之后不能拍脑袋 1:1 配卡，否则轻的节点天天闲着、重的节点排长队。最优节点配比由单请求在两端的处理时间比决定：</p>
 <div class="arithmatex">\[\frac{N_{\text{PD}}}{N_{\text{E}}} \approx \frac{T_{\text{P}} + T_{\text{D}}}{T_{\text{E}}}\]</div>
 <p><strong>例子</strong>：当 <span class="arithmatex">\(T_{\text{E}} = 12\text{ ms}\)</span>、<span class="arithmatex">\(T_{\text{P}} + T_{\text{D}} = 40 + 28 = 68\text{ ms}\)</span> 时，配比 <span class="arithmatex">\(= 68 / 12 \approx \mathbf{5.7}\)</span>——也就是说，<strong>1 台（或 1 张卡）专门跑 ViT 的 E 节点，刚好喂饱 5–6 台跑 VLM + Action 的 P/D 节点！</strong> 如果遇到多路高清视频流（比如 6 路相机导致 <span class="arithmatex">\(T_{\text{E}}\)</span> 涨到 34 ms），只需独立把 E 节点扩容到 1:2，完全不用动昂贵的 P/D 节点。</p>
+<p><strong>单卡机载机器人（如单块 Jetson Thor）也能借用 EPD 思想</strong>：虽然物理上只有一张卡，但依然可以把 ViT 放进<strong>独立 CUDA Stream / 独立 MPS 进程</strong>甚至卸到片上 <strong>DLA（Deep Learning Accelerator）</strong> 里做后台异步流式预取，把视觉编码和低层动作解码从时间与算力上彻底隔开（第 15、24 章将展开实战）。</p>
 <p><strong>场景代码</strong>（单机多进程 / 边缘集群中，E 节点用零拷贝共享内存 / IPC 句柄把 Embedding 交给 P/D 节点的异步流水线骨架）：</p>
 <pre><code class="language-python">import asyncio
 

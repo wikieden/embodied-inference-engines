@@ -143,9 +143,11 @@ jupyter lab ch09_action_head_profiles.ipynb</code></pre><p>也可以下载后直
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="350-2026-12-18">第一步：同一块动作（350 个数），四类动作头的带宽账差了近千倍（2026-12-18）</h3>
-<p><strong>类比：把 350 个快递搬上楼——一个人一趟搬 1 件 vs 找小推车分 10 趟搬完。</strong> 在 batch = 1 的机载芯片（带宽 <span class="arithmatex">\(B_{\text{eff}} = 200\text{ GB/s}\)</span>，BF16 <span class="arithmatex">\(b = 2\text{ B}\)</span>）上，每生成一步都需要把参与该步的模型权重完整从 HBM 读一遍：</p>
+<p><strong>类比：把 350 件小快递搬上 10 楼——一个人每次只扛 1 件爬 350 趟（纯自回归），还是找一辆轻便小推车分 10 趟推上去（轻量 Flow 动作专家）？</strong></p>
+<p>具身模型与纯文本 LLM 的分水岭就从<strong>动作头（Action Head）</strong>开始。机器人在 50 Hz 闭环里通常希望一次吐出未来 1 秒的动作块：50 个时间步 × 7 个自由度（6 关节 + 1 夹爪，7 DoF）= <strong>350 个连续浮点数</strong>。</p>
+<p>在 batch = 1 的机载芯片（有效带宽 <span class="arithmatex">\(B_{\text{eff}} = 200\text{ GB/s}\)</span>，BF16 每参数 <span class="arithmatex">\(b = 2\text{ B}\)</span>）上，只要动作头在生成时是<strong>串行循环 <span class="arithmatex">\(S_{\text{steps}}\)</span> 步</strong>的，每走一步 GPU 都必须把参与这一步计算的参数 <span class="arithmatex">\(N_{\text{head\_params}}\)</span> 完整从 HBM 显存搬进片上缓存重读一遍：</p>
 <div class="arithmatex">\[T_{\text{head}} = \frac{N_{\text{head\_params}} \cdot b \cdot S_{\text{steps}}}{B_{\text{eff}}}\]</div>
-<p>用这一个公式给业界四类主流动作头做体检（目标：吐出 50 步 × 7 DoF = <strong>350 个数</strong>）：</p>
+<p>拿这一把尺子，把业界四大主流动作头拉出来做一次赤裸裸的体检（目标统一为吐出 <strong>50 步 × 7 DoF = 350 个数</strong>）：</p>
 <table>
 <thead>
 <tr>
@@ -153,84 +155,103 @@ jupyter lab ch09_action_head_profiles.ipynb</code></pre><p>也可以下载后直
 <th>代表模型</th>
 <th>参与步的参数 <span class="arithmatex">\(N\)</span></th>
 <th>循环步数 <span class="arithmatex">\(S\)</span></th>
-<th>总读权重</th>
+<th>累计搬运权重</th>
 <th>带宽下限 (<span class="arithmatex">\(200\text{ GB/s}\)</span>)</th>
-<th>多峰能力</th>
+<th>理论最高频率</th>
+<th>多峰表达能力</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>① 自回归 256 格</strong></td>
+<td><strong>① 逐维离散自回归（256 格）</strong></td>
 <td>OpenVLA</td>
 <td>7.0B（14 GB）</td>
-<td>350 词</td>
+<td><strong>350 词</strong></td>
 <td><strong>4,900 GB</strong></td>
-<td><strong>24.5 s</strong>（只能出 1 步 7 词 ≈ 2 Hz）</td>
+<td><strong>24.5 s</strong>（所以只能出 1 步 7 词 ≈ 2 Hz）</td>
+<td>0.04 Hz（整块）</td>
 <td>✅ 强</td>
 </tr>
 <tr>
-<td><strong>② 频域压缩自回归</strong></td>
-<td>FAST (π0-FAST)</td>
+<td><strong>② 频域压缩自回归（DCT+BPE）</strong></td>
+<td>FAST (<span class="arithmatex">\(\pi_0\)</span>-FAST)</td>
 <td>3.0B（6 GB）</td>
 <td>~35 词（压缩 10×）</td>
 <td>210 GB</td>
-<td><strong>1.05 s</strong>（快 23×，仍难实时）</td>
+<td><strong>1.05 s</strong>（快 23×，仍远慢于实时）</td>
+<td>0.95 Hz</td>
 <td>✅ 强</td>
 </tr>
 <tr>
-<td><strong>③ 并行连续回归</strong></td>
+<td><strong>③ 并行连续回归（L1/L2）</strong></td>
 <td>OpenVLA-OFT</td>
 <td>7.0B（14 GB）</td>
 <td><strong>1 次</strong>（50 槽并行）</td>
 <td>14 GB</td>
-<td><strong>70.0 ms</strong>（14.3 Hz）</td>
-<td>❌ 单峰 L1</td>
+<td><strong>70.0 ms</strong></td>
+<td>14.3 Hz</td>
+<td>❌ 单峰均值</td>
 </tr>
 <tr>
-<td><strong>④ Flow 动作专家</strong></td>
+<td><strong>④ 轻量 Flow / 扩散动作专家</strong></td>
 <td><span class="arithmatex">\(\pi_0\)</span> / GR00T</td>
 <td><strong>0.3B</strong>（0.6 GB）</td>
 <td>10 步 ODE</td>
 <td><strong>6.0 GB</strong></td>
-<td><strong>30.0 ms</strong>（33.3 Hz）</td>
+<td><strong>30.0 ms</strong></td>
+<td><strong>33.3 Hz</strong></td>
 <td>✅ 强</td>
 </tr>
 </tbody>
 </table>
+<p><strong>仔细看第一行和第四行的天壤之别</strong>：
+- ① OpenVLA 每吐 1 个动作维度（比如仅仅是第 17 步的肘关节角度），就要把整块 <strong>14 GB 的 7B VLM 权重从头到尾重读一遍</strong>，吐完 350 个数居然要搬运 <strong>4.9 TB</strong> 数据——相当于在 200 GB/s 的高速公路上硬开 24.5 秒！这也是为什么原始 OpenVLA 根本不敢做动作分块，只能每帧吐 1 步（7 个词 = 490 ms ≈ 2 Hz）；
+- ② FAST 用离散余弦变换（DCT）+ BPE 把 350 个平滑动作数压成 ~35 个频域词，搬运量骤降 23 倍到 210 GB（<code>1.05 s</code>），在训练吞吐上极佳，但端侧实时闭环依然太慢；
+- ④ <span class="arithmatex">\(\pi_0\)</span> / GR00T 直接把“需要循环 10 次”的脏活剥离给一个只有 <strong>0.3B（0.6 GB）</strong> 的独立动作专家——10 步总搬运量只有 <strong>6.0 GB（30.0 ms）</strong>，带宽下限比纯自回归快了 <strong>816 倍</strong>！</p>
 <p><img alt="四类动作头带宽下限对比" src="../figures/09-action-head-latency.png" />
 <em>图 9-1 · 对数刻度下四类动作头的带宽下限对比：把大模型留在前缀、把高频循环交给 0.3B 连续动作专家，带宽下限比纯自回归快了 800 多倍。</em></p>
+<p><strong>一句话</strong>：batch = 1 下动作头的生死公式就是 <span class="arithmatex">\(N \cdot b \cdot S / B_{\text{eff}}\)</span>——把大模型留在只算一次的前缀里、把多步循环剥离给轻量化动作专家，才是实时 VLA 的第一原理。</p>
 <hr />
-<h3 id="2026-12-18">第二步：选型二维图——为什么业界收敛到了“轻量连续动作专家”？（2026-12-18）</h3>
-<p><strong>类比：左右都能绕过柱子，求平均就会直直撞柱子。</strong> 并行回归（OFT）虽然只需要 1 次前向（70 ms），但它直接对动作向量做 L1/L2 回归——当示范数据里“从左边绕”和“从右边绕”都对时，单峰回归很容易输出卡在中间撞障碍物的平均动作。而自回归（OpenVLA / FAST）能表达多峰，却因为<strong>每吐 1 个动作词都要重读一遍几十亿参数的 VLM 权重</strong>，被显存带宽锁死。</p>
-<p><strong>Flow Matching / Diffusion 动作专家</strong>踩中了甜点：
-- 把 3B–7B 的 VLM 留给只需要算 1 次的视觉+语言理解（Prefill）；
-- 把需要循环 10 步的生成任务，交给一个只有 <strong>300M（十分之一大）</strong> 的轻量动作专家，既能从噪声中采样出锐利的多峰连续轨迹，又把 10 步总读权重压到了区区 <strong>6.0 GB（30 ms）</strong>！</p>
+<h3 id="vs-oft2026-12-18">第二步：多峰性 vs 频率的二维权衡——为什么并行回归（OFT）不是万能药？（2026-12-18）</h3>
+<p><strong>类比：前面立着一根电线杆，人类示范里一半人从左边绕、一半人从右边绕——如果你用“左右求平均”，机器人就会直直撞上电线杆！</strong></p>
+<p>看到上表里 ③ <strong>OpenVLA-OFT 并行回归</strong>只需要 1 次前向（70 ms），很多初学者会问：“那我们干脆把所有机器人都做成并行回归不就行了吗？干嘛还要费劲跑 10 步 Flow Matching？”</p>
+<p>这里藏着机器人控制里最经典的<strong>多峰分布塌缩（Multimodal Mode Collapse）</strong>问题：
+- <strong>L1 / L2 确定性回归头（OFT）</strong>的数学本质是输出条件期望 <span class="arithmatex">\(\mathbb{E}[a \mid o]\)</span>（或中位数）。在“桌面单臂抓固定位置色块”这类路径唯一、单峰确定的任务上，OFT 既快又稳，甚至加上 W4A16 量化还能压到 17.5 ms；
+- 但一遇到<strong>双臂叠衣服、插柔性线缆、绕障抓取</strong>这类“从左抓和从右抓都合法”的多峰任务，回归头输出的条件期望恰好落在两个合法解的中间——<strong>夹爪悬在半空左右摇摆，或者径直撞上障碍物！</strong>
+- <strong>Flow Matching / Diffusion 动作专家</strong>通过从高斯噪声 <span class="arithmatex">\(x_0 \sim \mathcal{N}(0, I)\)</span> 出发沿速度场 <span class="arithmatex">\(v_\theta(x_t, t, \text{KV})\)</span> 走 4–10 步 ODE 积分，天然能够学出任意复杂的<strong>多峰连续条件分布 <span class="arithmatex">\(p(a \mid o)\)</span></strong>，每次采样都会干净利落地落进某一条完整合法的轨迹分支上！</p>
 <p><img alt="动作头选型二维图" src="../figures/09-action-head-tradeoff.png" />
 <em>图 9-2 · 频率 vs 多峰表达能力二维象限：Flow 动作专家独自占据右上角甜点区。</em></p>
+<p><strong>一句话</strong>：确定性单峰短平快任务可以选 OFT 并行回归；凡是涉及双臂灵巧操作、多路径绕障与连续力控，必须上轻量连续 Flow / 扩散动作专家。</p>
+<hr />
+<h3 id="2026-12-18">第三步：引擎执行循环差异与高精度雷区（2026-12-18）</h3>
+<p>从推理引擎的视角看，自回归动作头和 Flow 动作专家在<strong>循环结构、KV 更新方式和精度要求</strong>上完全不同：
+1. <strong>自回归动作头</strong>：每步只吐 1 个离散 Token，必须把新 Token 的 K/V <strong>不断追加</strong>进主干 KV Cache（长度每步 +1），优化重点是第 14 章的投机解码与 W4A16；
+2. <strong>Flow 动作专家</strong>：大 VLM 的前缀 KV <strong>完全冻结只读</strong>，动作专家 50 个 Token 整体同步迭代，循环次数固定（如 10 步），极其适合第 11 章的<strong>整段 CUDA Graph 展开</strong>；
+3. <strong>容易踩的数值精度坑</strong>：在欧拉积分 <code>x = x + dt * v</code> 中，时间步 <code>t</code>（决定 AdaLN 调制参数）和积分状态 <code>x</code> 必须保留 <strong>FP32</strong>（至少 BF16），切忌把时间步嵌入或累加器降成 FP8，否则微小的步长舍入误差经过 10 步叠加会让末端夹爪飘出几厘米！</p>
 <p><strong>场景代码</strong>（对比“自回归逐词循环”与“Flow 动作专家 10 步欧拉积分”在推理引擎里的主循环差异）：</p>
 <pre><code class="language-python">import torch
 
-# 流派 A：自回归动作头（每吐 1 个词都要过整块大 VLM，循环 350 次！）
+# 流派 A：自回归动作头（每吐 1 个词都要过整块大 VLM 并追加 KV，循环 350 次！）
 def decode_autoregressive(vlm, kv_cache, steps=350):
     tokens = []
     cur = torch.tensor([[BOS_ACTION]], device=&quot;cuda&quot;)
     for _ in range(steps):
-        logits, kv_cache = vlm.decode_one_token(cur, kv_cache)  # 每次读 7B 权重！
+        logits, kv_cache = vlm.decode_one_token(cur, kv_cache)  # 每次重读 7B 权重！
         cur = logits.argmax(dim=-1)
         tokens.append(cur)
     return tokens
 
 # 流派 B：Flow 动作专家（大 VLM 算完冻结 KV，仅 0.3B 小专家跑 10 步欧拉积分）
 def decode_flow_expert(action_expert, frozen_kv, shape=(1, 50, 7), steps=10):
-    x = torch.randn(shape, device=&quot;cuda&quot;, dtype=torch.bfloat16)
+    x = torch.randn(shape, device=&quot;cuda&quot;, dtype=torch.float32)  # 积分状态保持 FP32 防累积漂移
     dt = 1.0 / steps
     for i in range(steps):
         t = torch.full((1,), i * dt, device=&quot;cuda&quot;, dtype=torch.float32)  # 时间步保 FP32！
-        v = action_expert(x, t, frozen_kv)                                # 每次仅读 0.3B 权重
-        x = x + dt * v
+        v = action_expert(x.to(torch.bfloat16), t, frozen_kv)             # 每次仅读 0.3B 权重
+        x = x + dt * v.float()
     return x
 </code></pre>
-<p><strong>一句话</strong>：动作头的推理瓶颈公式就是“参数量 × 循环步数 ÷ 显存带宽”；把循环步从大 VLM 剥离到轻量动作专家，是实时多峰 VLA 的破局点。</p>
+<p><strong>一句话</strong>：看懂了四类动作头的带宽账与多峰权衡，接下来第 10、11 章我们就专门把“轻量 Flow 动作专家”的每一毫秒都榨干。</p>
 <hr />
 <h3 id="_2">动画演示：四类动作头耗时差近千倍</h3>
 <p><img alt="四类动作头带宽下限对比" src="../animations/09-action-head-profiles.gif" /></p>

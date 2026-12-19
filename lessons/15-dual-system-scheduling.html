@@ -143,35 +143,147 @@ jupyter lab ch15_dual_system_scheduling.ipynb</code></pre><p>也可以下载后�
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="2026-12-18">第一步：三层时钟体系——为什么绝不能让慢进程拖死快进程？（2026-12-18）</h3>
-<p><strong>类比：船长看海图（10 分钟看一次）、舵手掌舵（每秒调 20 次）、发动机喷油（每秒 500 次）——船长低头找眼镜时，舵手绝不能松开方向盘！</strong></p>
-<p>真实具身系统包含三个频率相差三个数量级的闭环：
-1. <strong>高层大脑（VLM / ER，1–2 Hz，500–1000 ms）</strong>：看全局画面拆分子任务、检测是否成功、触发异常处理；
-2. <strong>低层小脑（VLA，20–50 Hz，20–50 ms）</strong>：吃进子指令与实时画面，连续吐出局部动作块；
-3. <strong>底层伺服（PD / WBC，500–1000 Hz，1–2 ms）</strong>：在实时 Linux（PREEMPT_RT）核上读取编码器并下发电机力矩与硬急停。</p>
+<p><strong>类比：远洋轮船上的三个人——船长看海图（每 10 分钟规划一次航线）、舵手掌舵（每秒微调 20 次方向盘）、轮机舱喷油（每秒控制 500 次转速）。船长低头找眼镜或重新量海图的时候，舵手绝不能松开方向盘陪他一起等！</strong></p>
+<p>在真实的具身智能系统（如 Figure Helix、Google Gemini Robotics ER + VLA、Physical Intelligence <span class="arithmatex">\(\pi_0\)</span> 分层架构）里，模型和控制器天然分成三个频率相差<strong>三个数量级</strong>的闭环：</p>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>典型模块</th>
+<th>目标频率 / 周期</th>
+<th>典型输入与输出</th>
+<th>超时 100 ms 的后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>高层大脑（System 2）</strong></td>
+<td>7B–70B VLM / ER 编排器</td>
+<td><strong>1–2 Hz</strong>（500–1000 ms）</td>
+<td>全局场景图 + 任务目标 → 子指令、2D/3D 空间关键点、异常恢复决策</td>
+<td>几乎无感，机器人只是晚 0.1 秒决定下一步</td>
+</tr>
+<tr>
+<td><strong>低层小脑（System 1）</strong></td>
+<td>2B–4B VLA（如 <span class="arithmatex">\(\pi_0\)</span> / GR00T）</td>
+<td><strong>20–50 Hz</strong>（20–50 ms）</td>
+<td>多路实时相机 + 本体状态 + 当前子指令 → <span class="arithmatex">\(H\)</span> 步连续动作块</td>
+<td>动作队列濒临耗尽，轨迹衔接变硬、末端抖动</td>
+</tr>
+<tr>
+<td><strong>底层伺服（Control）</strong></td>
+<td>PD / WBC（全身控制）+ 安全看门狗</td>
+<td><strong>500–1000 Hz</strong>（1–2 ms）</td>
+<td>目标关节位姿/速度 + 编码器反馈 → 电机力矩/电流 + 硬件急停</td>
+<td><strong>直接触发伺服报错、抱闸或撞击硬限位！</strong></td>
+</tr>
+</tbody>
+</table>
+<p>把这三层塞进同一台机器人计算盒时，最容易踩的第一个架构坑叫<strong>“同步阻塞串行”</strong>或<strong>“带锁队列卡死”</strong>：
+- 如果用普通的 <code>threading.Lock()</code> 或 <code>queue.Queue()</code> 连接高层和低层，一旦高层线程在更新子指令或做序列化时被操作系统切走（优先级反转，Priority Inversion），低层 50 Hz 线程拿着锁干等，一个周期就错过了；
+- 如果队列没有覆盖策略（FIFO 无限堆积），高层偶尔连发两条指令，低层消费的其实是 2 秒前已经过时的旧指令。</p>
+<p><strong>工程标配是“无锁双缓冲（Lock-Free Double Buffering）+ 覆盖式单槽（Latest-Wins Mailbox）”</strong>：
+- 内存里预先分配好两块固定大小的槽位 <code>Slot A</code> 和 <code>Slot B</code>，再用一个原子整型指针 <code>active_idx</code>（C++/Rust 的 <code>std::atomic&lt;uint32_t&gt;</code> / <code>AtomicU32</code>）指向当前最新可读的槽位；
+- 高层写完新指令后，先写进空闲的另一块槽位，最后用一条 <code>Release</code> 语义的原子交换指令把 <code>active_idx</code> 翻过去；
+- 低层每个 20 ms 周期只需做一次 <code>Acquire</code> 原子读，拿走指针指向的最新数据——<strong>零锁、零动态内存分配、读耗时恒定在几十纳秒！</strong></p>
 <p><img alt="机器人三层时钟架构与锁自由缓冲" src="../figures/15-three-clocks.png" />
 <em>图 15-2 · 三层时钟通过无锁队列（Lock-free Ring Buffer）与双缓冲单向传递最新指令与动作块，绝不使用阻塞互斥锁。</em></p>
+<p><strong>一句话</strong>：三层时钟的铁律是“快不许等慢”——用预分配的无锁双缓冲只传最新状态，从数据通道上先切断阻塞链条。</p>
 <hr />
-<h3 id="gpu-cuda-mps-mig-2026-12-18">第二步：单卡双模型惨案——GPU 抢占与 CUDA MPS / MIG 算力隔离（2026-12-18）</h3>
-<p>很多团队直接把高层 VLM（7B）和低层 VLA（3B）起成两个进程跑在同一块 Jetson Thor / RTX 卡上，结果每次高层 VLM 开始做 Prefill（耗时 <code>200 ms</code>），它瞬间把 GPU 的 100% SM 占满！低层 VLA（平时只要 <code>25 ms</code>，预算 <code>50 ms</code>）被迫排在后面干等：
-- <strong>无隔离最坏延迟</strong>：<span class="arithmatex">\(200 + 25 = \mathbf{225.0\text{ ms}}\)</span>——直接连续丢掉 <strong>4 帧</strong>控制周期！
-- <strong>开启 CUDA MPS（Multi-Process Service）算力配额</strong>：通过环境变量 <code>CUDA_MPS_ACTIVE_THREAD_PERCENTAGE</code> 强制给低层控制进程锁死 <strong>40% SM 专属配额</strong>，给高层规划进程限制 <strong>60% SM 上限</strong>：
-  - 高层永远无法抢占低层的 40% SM；
-  - 低层最坏延迟稳定在 <span class="arithmatex">\((25.0 / 0.4) \times 0.6 = \mathbf{37.5\text{ ms}}\)</span>（因 batch=1 部分受限带宽而非纯 SM，实际缩水小于线性），<strong>始终压在 <code>50 ms</code> 红线内，实现零丢帧闭环！</strong>
-- 如果用的是数据中心 H100/B200 边缘机房，更可以用 <strong>MIG（Multi-Instance GPU）</strong> 从硬件级连同 L2 Cache 和显存带宽一起物理切开，彻底杜绝任何跨进程干扰。</p>
+<h3 id="gpu-cuda-mps-mig-2026-12-18">第二步：单卡双模型惨案——GPU 抢占黑洞与 CUDA MPS / MIG 算力隔离（2026-12-18）</h3>
+<p><strong>类比：把急诊手术室和普通体检中心合并成同一间房——哪怕急诊病人只需要 25 分钟，只要体检大巴刚好先占满诊室 200 分钟，急诊病人就得在门口干等 200 分钟。</strong></p>
+<p>就算你在软件上把三层时钟拆成了独立进程、用了无锁通信，只要<strong>高层 VLM（7B）和低层 VLA（3B）跑在同一张 GPU 上</strong>，不加隔离依然会当场爆雷。原因在于 NVIDIA GPU 默认的<strong>时间片轮转 + 非抢占式 Kernel 调度</strong>：
+- 当高层 7B VLM 每秒醒来一次做多模态 Prefill，它提交的巨型矩阵乘（GEMM）和 FlashAttention Kernel 会把 GPU 上 <strong>100% 的 SM（Streaming Multiprocessor，流式多处理器）</strong> 瞬间吃满，持续整整 <code>200 ms</code>；
+- 此时低层 3B VLA（单次正常只要 <code>25 ms</code>，控制红线 <code>50 ms</code>）哪怕在软件层面优先级再高，GPU 硬件调度器也要等高层当前这批大 Kernel 排完甚至时间片切完才肯放它进去！</p>
+<p>来算一笔真实的<strong>排队延迟账</strong>：
+- <strong>无隔离最坏延迟</strong>：</p>
+<p>$<span class="arithmatex">\(L_{\text{worst, no-iso}} = T_{\text{high}} + T_{\text{low}} = 200 + 25 = \mathbf{225.0\text{ ms}}\)</span>$</p>
+<p>在 20 Hz（50 ms/帧）低层控制频率下，一次 225 ms 的卡顿会直接造成 <span class="arithmatex">\(\lfloor 225 / 50 \rfloor = \mathbf{4}\)</span> <strong>帧连续丢帧</strong>！每当机器人“思考一下”，机械臂就会明显抽搐停顿。</p>
+<p>怎么在单卡上把急诊室的床位死死圈出来？NVIDIA 提供三档递进的隔离武器：</p>
+<table>
+<thead>
+<tr>
+<th>隔离技术</th>
+<th>隔离维度</th>
+<th>显存带宽 / L2 隔离？</th>
+<th>适用硬件</th>
+<th>典型代价与定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CUDA Stream Priority</strong></td>
+<td>仅软件提交队列优先级</td>
+<td>否（大 Kernel 仍占满全卡）</td>
+<td>全部 NVIDIA GPU</td>
+<td>最弱，无法防大算子霸占 SM，仅适合同进程微调</td>
+</tr>
+<tr>
+<td><strong>CUDA MPS（Multi-Process Service）</strong></td>
+<td><strong>空间切分 SM 配额</strong>（<code>ACTIVE_THREAD_PERCENTAGE</code>）</td>
+<td><strong>否</strong>（共享 L2 与 HBM 带宽）</td>
+<td>Jetson Orin/Thor、RTX、A100/H100</td>
+<td><strong>机载单卡性价比最高！</strong> 进程级硬锁 SM 比例</td>
+</tr>
+<tr>
+<td><strong>CUDA Green Contexts</strong>（CUDA 12.4+）</td>
+<td><strong>进程内</strong>空间切分 SM 子集</td>
+<td>否（同进程零跨进程拷贝）</td>
+<td>Hopper / Blackwell / Thor</td>
+<td>单进程多模型（如 Rust/C++ 一体化引擎）最佳选择</td>
+</tr>
+<tr>
+<td><strong>MIG（Multi-Instance GPU）</strong></td>
+<td><strong>硬件物理切分</strong> SM + 显存控制器 + L2 Cache</td>
+<td><strong>是！（彻底隔离）</strong></td>
+<td>数据中心 A100 / H100 / B200</td>
+<td>零串扰最强隔离，但消费级 RTX 与部分端侧卡不支持</td>
+</tr>
+</tbody>
+</table>
+<p><strong>例子（CUDA MPS 算力配额手算）</strong>：在同一张板卡上启动 MPS 守护进程，给低层 VLA 锁死 <span class="arithmatex">\(q_{\text{sm}} = 40\%\)</span> 的 SM 专属配额，给高层 VLM 封顶 <span class="arithmatex">\(60\%\)</span>：
+- 高层 VLM 哪怕疯狂做 200 ms Prefill，硬件上最多也只能动用 60% 的 SM，剩下的 40% SM 永远留给低层随时进场，<strong>零排队等待！</strong>
+- 低层 VLA 算力缩到 40%，为什么耗时不是线性变慢 <span class="arithmatex">\(25 / 0.4 = 62.5\text{ ms}\)</span>，而是落在：</p>
+<p>$<span class="arithmatex">\(L_{\text{mps}} \approx \frac{T_{\text{low}}}{q_{\text{sm}}} \cdot \eta = \frac{25.0}{0.4} \times 0.6 = \mathbf{37.5\text{ ms}}\)</span>$</p>
+<p><strong>注意这个反直觉的硬件细节（<span class="arithmatex">\(\eta \approx 0.6\)</span>）</strong>：因为 batch = 1 的低层 VLA（尤其是 Action Expert 去噪）有很大一部分时间卡在<strong>显存带宽</strong>而不是纯 SM 算力上；把 SM 从 100% 砍到 40% 时，带宽主导的子图几乎不减速，因此实际延迟膨胀远小于 <span class="arithmatex">\(1/q_{\text{sm}}\)</span>，稳稳压在 <strong><code>50 ms</code> 红线内，实现零丢帧闭环！</strong></p>
 <p><img alt="高低频双系统 MPS 算力隔离对比" src="../figures/15-dual-system-mps.png" />
 <em>图 15-1 · 无隔离时高层 200 ms 霸占全卡导致低层飙到 225 ms 连丢 4 帧；CUDA MPS 划定 40% SM 专属配额后低层稳在 37.5 ms。</em></p>
-<p><strong>场景代码</strong>（Linux 下启动 CUDA MPS 并按进程隔离低层/高层 SM 配额的真实部署脚本）：</p>
-<pre><code class="language-bash"># 1. 启动 NVIDIA CUDA MPS 控制守护进程
+<p><strong>一句话</strong>：同卡跑双模型绝不能裸奔——用 CUDA MPS（或 Green Contexts）给低层划死专属 SM 配额，用可控的 12 ms 局部降速换掉 200 ms 的致命排队黑洞。</p>
+<hr />
+<h3 id="cpu-2026-12-18">第三步：隐形杀手——显存带宽争抢、CPU 核隔离与生产部署脚本（2026-12-18）</h3>
+<p>把 GPU SM 切开就高枕无忧了吗？真机联调时还有<strong>两个常被忽略的隐形毛刺来源</strong>：</p>
+<ol>
+<li><strong>HBM 显存带宽争抢（MPS 的软肋）</strong>：CUDA MPS 只切分了 SM 计算核心，<strong>没有物理切分 L2 Cache 和 HBM 显存带宽</strong>。如果高层 7B VLM 刚好在做自回归 Decode（疯狂吃显存带宽），它仍会把低层 VLA 拖慢 15%–25%。工程解法有三条：
+   - ① 高层 VLM 必须做 <strong>W4A16 / FP8 量化</strong>，把它的访存带宽占用直接砍半；
+   - ② 控制高层触发节奏——在低层动作块刚交接完的宽裕窗口期才放行高层 Decode，避免撞车；
+   - ③ 边缘机房用 <strong>MIG</strong>，机载双卡/异构系统把高层卸载到独立 GPU 或副 NPU（详见第 24 章）。</li>
+<li><strong>CPU 调度抖动与中断风暴</strong>：如果高层 Python 进程触发垃圾回收（GC）或图像 JPEG 编解码把所有 CPU 核打满，哪怕 GPU 空着，低层控制进程连 <code>cudaGraphLaunch</code> 的发令指令都发不出去！因此生产部署必须配合 <strong>CPU 绑核（<code>taskset</code> / <code>isolcpus</code>）+ Linux 实时调度类（<code>SCHED_FIFO</code>）+ 禁用低层进程 GC</strong>。</li>
+</ol>
+<p><strong>场景代码</strong>（Linux 机载工控机下启动 CUDA MPS、按进程锁死 SM 配额、绑定 CPU 物理核并提升实时优先级的完整部署脚本）：</p>
+<pre><code class="language-bash">#!/usr/bin/env bash
+set -euo pipefail
+
+# 1. 启动 NVIDIA CUDA MPS 控制守护进程（先切独占进程模式防止漏网进程）
 export CUDA_VISIBLE_DEVICES=0
+sudo nvidia-smi -i 0 -c EXCLUSIVE_PROCESS
 nvidia-cuda-mps-control -d
 
-# 2. 低层高频 VLA 控制进程：锁定 40% SM + 高优先级实时调度 + CPU 绑核
-CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=40 taskset -c 0-3 python3 low_level_vla_node.py &amp;
+# 2. 低层高频 VLA 控制进程：锁定 40% SM + 绑定 CPU 0-3 核 + 实时调度优先级 80
+CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=40 \
+CUDA_MPS_PINNED_DEVICE_MEM_LIMIT=&quot;0=8G&quot; \
+  chrt -f 80 taskset -c 0-3 \
+  python3 low_level_vla_node.py &amp;
 
-# 3. 高层低频 VLM 规划进程：限制最多使用 60% SM，防止抢占控制闭环
-CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=60 taskset -c 4-7 python3 high_level_planner.py &amp;
+# 3. 高层低频 VLM 规划进程：限制最多 60% SM + 显存封顶 16G + 绑定 CPU 4-7 核（普通调度）
+CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=60 \
+CUDA_MPS_PINNED_DEVICE_MEM_LIMIT=&quot;0=16G&quot; \
+  taskset -c 4-7 \
+  python3 high_level_planner.py &amp;
+
+# 4. 底层 500 Hz 伺服节点：独占隔离核 CPU 8-9（内核启动参数 isolcpus=8,9），绝不沾 GPU
+sudo chrt -f 95 taskset -c 8-9 ./servo_rt_controller &amp;
 </code></pre>
-<p><strong>一句话</strong>：三层时钟靠无锁环形缓冲解耦，同卡双模型靠 CUDA MPS/MIG 锁死低层算力配额，才能保住 20–50 Hz 控制绝不掉帧。</p>
+<p><strong>一句话</strong>：真正的确定性隔离是“GPU SM 配额 + 显存上限 + CPU 物理绑核 + 实时调度优先级”四位一体，缺了任何一环，p99 毛刺都会从缝里钻出来。</p>
 <hr />
 <h3 id="cuda-mps">动画演示：CUDA MPS 算力隔离消除低层丢帧</h3>
 <p><img alt="高低频双系统调度与 MPS 隔离" src="../animations/15-dual-system-mps.gif" /></p>

@@ -143,30 +143,89 @@ jupyter lab ch20_profiling_and_p99_debugging.ipynb</code></pre><p>也可以下�
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="nsight-systems-39-2026-12-18">第一步：Nsight Systems 全链路打点——别急着改模型，39% 延迟可能死在系统毛刺里！（2026-12-18）</h3>
-<p><strong>类比：体检先拍全身 CT（<code>nsys</code>），找到病灶再做局部活检（<code>ncu</code>）。</strong></p>
-<p>看一个真机调试极其常见的延迟剖面：表观端到端耗时 <strong><code>165.0 ms</code></strong>。团队差点直接去把模型压成 INT4，结果先用 <code>nsys profile</code> + <code>nvtx.range</code> 跑了一遍从相机曝光到电机下发的全链路时间线，真相让人大跌眼镜：
-- 相机 USB/V4L2 驱动旧帧缓冲积压：<strong><code>18.0 ms</code></strong>；
-- CPU <code>PIL/OpenCV</code> 预处理：<strong><code>10.0 ms</code></strong>；
-- Python <code>GIL</code> 锁竞争 + 偶发 <code>GC</code> 停顿：<strong><code>22.0 ms</code></strong>；
-- 代码里随手留着的 <code>.item()</code> / <code>torch.cuda.synchronize()</code> 多余同步：<strong><code>15.0 ms</code></strong>；
-- 模型本身纯 GPU 计算（ViT + VLM + Action）：<code>100.0 ms</code>。</p>
-<p><strong>非模型系统开销高达 <span class="arithmatex">\(18 + 10 + 22 + 15 = \mathbf{65.0\text{ ms}}\)</span>（占总延迟 39.4%！）</strong>——一比特权重都没动，光清掉这 4 个系统毛刺（驱动清缓存只取最新帧、GPU 预处理、C++/多进程绕开 GIL 并禁用周期 GC、删掉多余同步），总延迟直接从 <code>165 ms</code> 砍到 <strong><code>100 ms</code></strong>！</p>
+<p><strong>类比：看病先拍全身 CT（<code>nsys</code>）定位病灶在哪个器官，找到发炎点再做局部病理切片（<code>ncu</code>）。一上来就盲目动手术（量化改模型），十有八九切错地方！</strong></p>
+<p>真机上线最经典的误区就是：看到端到端延迟 <strong><code>165.0 ms</code></strong>，算法团队立刻熬夜做 INT4 量化、剪枝、蒸馏，折腾两周掉了 8% 成功率，结果真机一测只快了 15 ms！为什么？因为他们根本没看<strong>全链路时间线（End-to-End Timeline）</strong>。</p>
+<p>拿 <strong>NVIDIA Nsight Systems（<code>nsys</code>）</strong> 配合 <code>nvtx.range</code> 从相机曝光到电机下发录一段 10 秒闭环波形，把 <code>165.0 ms</code> 拆开一看，真相触目惊心：</p>
+<table>
+<thead>
+<tr>
+<th>延迟环节</th>
+<th>实测耗时</th>
+<th>占比</th>
+<th>根因定位</th>
+<th>零掉点修复手段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 相机 USB/V4L2 驱动积压</strong></td>
+<td><code>18.0 ms</code></td>
+<td>10.9%</td>
+<td>驱动默认 4 帧缓冲队列未清空，读到的其实是 1 帧前的旧图</td>
+<td>设 <code>V4L2</code> 缓冲为 1 或独立采集线程“丢旧留新”</td>
+</tr>
+<tr>
+<td><strong>② CPU <code>PIL/OpenCV</code> 预处理</strong></td>
+<td><code>10.0 ms</code></td>
+<td>6.1%</td>
+<td>多路高清图在 CPU 上做解码、Resize、归一化与 H2D 拷贝</td>
+<td>按第 5 章迁入 GPU <code>CV-CUDA / Triton</code> + Pinned Memory</td>
+</tr>
+<tr>
+<td><strong>③ Python <code>GIL</code> + 周期 <code>GC</code></strong></td>
+<td><code>22.0 ms</code></td>
+<td>13.3%</td>
+<td>日志序列化 / WebSocket 线程抢 GIL，外加每几百步一次 GC 停顿</td>
+<td>控制热路径迁入 C++/Rust 或独立进程 + 启动后 <code>gc.disable()</code></td>
+</tr>
+<tr>
+<td><strong>④ 隐蔽 Host–Device 同步</strong></td>
+<td><code>15.0 ms</code></td>
+<td>9.1%</td>
+<td>调试代码里残留的 <code>tensor.item()</code>、<code>.cpu()</code>、<code>print(x)</code> 打断流水线</td>
+<td>全仓 grep 清理 <code>.item()/.cpu()/synchronize()</code></td>
+</tr>
+<tr>
+<td><strong>⑤ 模型纯 GPU 计算</strong></td>
+<td><code>100.0 ms</code></td>
+<td>60.6%</td>
+<td>ViT + VLM Prefill + Action Expert 真正计算</td>
+<td>留到系统毛刺清零后再按图编译 / FP8 压榨</td>
+</tr>
+</tbody>
+</table>
+<p>算一笔账：<strong>非模型系统毛刺合计 <span class="arithmatex">\(18 + 10 + 22 + 15 = \mathbf{65.0\text{ ms}}\)</span>（占总延迟 39.4%！）</strong>——一比特模型权重都没改、成功率 100% 零损失，光靠 <code>nsys</code> 清掉这 4 个系统坑，端到端延迟就直接从 <code>165.0 ms</code> 砍到 <strong><code>100.0 ms</code></strong>！</p>
 <p><img alt="端到端 Nsight Systems 延迟拆解" src="../figures/20-e2e-hidden-overhead.png" />
 <em>图 20-1 · 165 ms 端到端延迟中，39.4% 竟是驱动、预处理、GIL 和多余同步毛刺——永远先 Profile 再优化！</em></p>
+<p><strong>一句话</strong>：遇到慢先用 <code>nsys</code> 拍全身 CT，先把藏在模型外面的驱动积压、CPU 预处理、GIL/GC 和隐蔽同步清零，再动手改模型。</p>
 <hr />
-<h3 id="snr-2026-12-18">第二步：精度排障——逐层 SNR 数值对账抓“精度劈叉层”（2026-12-18）</h3>
-<p>性能抓完抓精度。把 PyTorch BF16 模型转成 TensorRT / FP8 后，如果真机抓偏或掉分，千万别盲猜，直接跑<strong>逐层信噪比（SNR）对账</strong>：</p>
-<div class="arithmatex">\[\text{SNR (dB)} = 10 \cdot \log_{10}\!\left(\frac{\|y_{\text{ref}}\|_2^2}{\|y_{\text{ref}} - y_{\text{infer}}\|_2^2}\right)\]</div>
-<p>工程验收红绿灯：
-- <strong>健康</strong>：<span class="arithmatex">\(\text{SNR} &gt; 30\text{ dB}\)</span>（对应余弦相似度 <span class="arithmatex">\(&gt; 0.999\)</span>）；
-- <strong>告警</strong>：<span class="arithmatex">\(20\text{–}30\text{ dB}\)</span>（可疑，需查闭环成功率）；
-- <strong>精度劈叉</strong>：<span class="arithmatex">\(\text{SNR} &lt; 20\text{ dB}\)</span>——画一条逐层 SNR 曲线，哪个层号出现断崖式暴跌（如图 20-2 的 Layer 6），罪魁祸首就藏在那一层（通常是异常值撑爆 FP8、或融合算子累加溢出），直接把该层拉进 BF16 保护白名单！</p>
+<h3 id="nsys-p99-2026-12-18">第二步：怎么读懂 <code>nsys</code> 波形与真机独有的“热降频 / p99 幽灵”（2026-12-18）</h3>
+<p>打开 <code>nsys-ui</code> 看到的波形密密麻麻，资深推理工程师只盯 <strong>4 个黄金信号</strong>：
+1. <strong>GPU 轨道上的白色空洞（GPU Idle Bubbles）</strong>：如果 GPU 算完一小块就出现几毫秒空白，往上看正上方的 CPU 轨道——如果 CPU 正在跑 Python 逻辑或 <code>cudaStreamSynchronize</code>，说明你被<strong>同步墙或发令墙</strong>卡死了；
+2. <strong>细碎如梳齿的蓝色 Kernel 条</strong>：成百上千个微秒级小块密密麻麻排成一排、中间全是缝隙，说明没有开 <strong>CUDA Graph</strong> 或算子没融合；
+3. <strong>紫色 <code>cudaMemcpyHtoD</code> 同步阻塞</strong>：如果拷贝和计算首尾串行、没有重叠，说明忘了用 <strong>Pinned Memory（锁页内存）+ 独立 Copy Stream</strong>；
+4. <strong>单 Kernel 过慢再切 <code>Nsight Compute (ncu)</code></strong>：只有当 <code>nsys</code> 锁定某个具体 Kernel 独占了 30 ms 时，才用 <code>ncu</code> 钻进去看它的 Roofline 算术强度、L2 命中率和 Warp Stall 原因（<code>ncu</code> 会重放 Kernel 几百次，拖慢 50 倍，<strong>绝不能拿 <code>ncu</code> 去抓整机 p99！</strong>）。</p>
+<p><strong>机载机器人独有幽灵：热降频（Thermal Throttling）！</strong>
+很多团队在机房测试前 5 分钟稳稳 <code>120 ms</code>，真机连续干活 15 分钟后延迟莫名其妙爬到 <code>190 ms</code>。这时候 <code>nsys</code> 里每个 Kernel 看起来都等比例变慢了——立刻在 Jetson 上敲 <code>tegrastats</code>（或桌面卡敲 <code>nvidia-smi dmon</code>），盯死两个数字：<strong>GPU 频率（<code>GR3D_FREQ</code>）和芯片结温（<code>GPU@XXC</code>）</strong>！一旦温度撞上 85–90 °C 触发降频，算法优化再猛也白搭，必须锁定功耗模式（<code>nvpmodel</code> + <code>jetson_clocks</code>）并改风道散热。</p>
+<p><strong>一句话</strong>：<code>nsys</code> 盯 GPU 空白气泡与梳齿发令，<code>ncu</code> 钻单个慢核，机载长测变慢先看 <code>tegrastats</code> 结温与降频。</p>
+<hr />
+<h3 id="snr-1-2026-12-18">第三步：精度排障——逐层 SNR 数值对账 1 分钟锁定“精度劈叉层”（2026-12-18）</h3>
+<p>性能抓完抓精度。把 PyTorch BF16 训练好的模型转成 TensorRT / FP8 / ONNX 后，真机一跑发现夹爪偏了 2 厘米、抓取成功率从 92% 跌到 65%，千万别盲目重训或靠肉眼猜！工程上最锋利的精度手术刀是<strong>逐层信噪比（SNR, Signal-to-Noise Ratio）数值对账</strong>：</p>
+<p>在完全相同的固定输入（同一帧真机图像 + 同一句指令 + 固定随机数种子）下，把参考后端（PyTorch FP32/BF16）和推理引擎每一层输出的张量 <span class="arithmatex">\(y_{\text{ref}}\)</span> 与 <span class="arithmatex">\(y_{\text{infer}}\)</span> 全部 Dump 出来，计算逐层信噪比（单位 dB）：</p>
+<div class="arithmatex">\[\text{SNR (dB)} = 10 \cdot \log_{10}\!\left(\frac{\|y_{\text{ref}}\|_2^2}{\|y_{\text{ref}} - y_{\text{infer}}\|_2^2 + \epsilon}\right)\]</div>
+<p><strong>为什么用 SNR 而不用单纯的 <code>max_abs_diff</code>？</strong> 因为张量里只要有 1 个无关紧要的通道偏了 <code>0.05</code>，<code>max_abs_diff</code> 就会报警；而 SNR 衡量的是<strong>整个信号能量与误差能量的对数比</strong>——每掉 10 dB 代表误差能量放大 10 倍，极其直观稳定！</p>
+<p><strong>工业精度验收红绿灯与诊断法则</strong>：
+- <strong>绿灯（<span class="arithmatex">\(\text{SNR} &gt; 30\text{ dB}\)</span>）</strong>：误差能量不到信号的千分之一（余弦相似度 <span class="arithmatex">\(&gt; 0.999\)</span>），数值健康；
+- <strong>黄灯（<span class="arithmatex">\(20\text{–}30\text{ dB}\)</span>）</strong>：存在可感知数值漂移，必须跑真机/仿真闭环成功率回归测试；
+- <strong>红灯（<span class="arithmatex">\(\text{SNR} &lt; 20\text{ dB}\)</span>）</strong>：<strong>严重精度劈叉！</strong> 立刻看逐层 SNR 折线图——
+  - 如果<strong>第 0 层输入 Embedding 就已经跌破 20 dB</strong>：别查权重了，100% 是<strong>第 5 章的图像预处理算子</strong>（RGB/BGR 通道反了、Resize 插值模式不对、或者均值方差归一化写错）；
+  - 如果前 5 层都稳在 40 dB，到了<strong>第 6 层突然断崖跌到 17 dB</strong>（如图 20-2）：1 分钟精准锁定罪魁祸首层（大概率是异常值撑爆 FP8 动态范围、或融合算子累加溢出），对照第 13 章六大 Badcase，直接把第 6 层拉进 BF16 保护白名单，再测立刻恢复绿灯！</p>
 <p><img alt="逐层 SNR 数值对账曲线" src="../figures/20-layer-snr-audit.png" />
 <em>图 20-2 · 逐层 SNR 扫描：前 5 层稳定在 40 dB，第 6 层断崖暴跌到 17 dB，1 分钟锁定精度劈叉源头。</em></p>
-<p><strong>场景代码</strong>（一条命令抓完整 Nsight Systems 火焰图 + 代码内打 NVTX 区间标记）：</p>
-<pre><code class="language-bash"># 在目标机上录制 10 秒闭环推理时间线（包含 CUDA、NVTX 与 OS 线程切换）
+<p><strong>场景代码</strong>（一条命令抓完整 Nsight Systems 火焰图 + 代码内打 NVTX 区间标记，并追踪 CUDA Graph 内部节点）：</p>
+<pre><code class="language-bash"># 在目标机上录制 10 秒闭环推理时间线（包含 CUDA、NVTX、OS 线程切换与 CUDA Graph 内部节点）
 nsys profile -o vla_trace --trace=cuda,nvtx,osrt --cuda-graph-trace=node \
-  --duration=10 python3 run_robot_policy.py
+  --sample=cpu --duration=10 python3 run_robot_policy.py
 </code></pre>
 <pre><code class="language-python">import torch.cuda.nvtx as nvtx
 
@@ -177,7 +236,7 @@ with nvtx.range(&quot;2_vit_and_vlm_prefill&quot;):
 with nvtx.range(&quot;3_action_expert_graph&quot;):
     action = replay_action_graph(kv)
 </code></pre>
-<p><strong>一句话</strong>：先用 <code>nsys</code> 抓出隐藏在模型之外的系统毛刺，再用逐层 SNR 曲线抓出藏在层内的精度劈叉，排障永远不靠猜。</p>
+<p><strong>一句话</strong>：先用 <code>nsys</code> 抓出藏在模型之外的 39% 系统毛刺，再用逐层 SNR 折线图 1 分钟抓出藏在层内的精度劈叉，真机排障永远靠证据、不靠猜。</p>
 <hr />
 <h3 id="39-snr">动画演示：清理 39% 系统毛刺与逐层 SNR 门禁</h3>
 <p><img alt="端到端剖析与逐层 SNR 对账" src="../animations/20-profiling-snr.gif" /></p>

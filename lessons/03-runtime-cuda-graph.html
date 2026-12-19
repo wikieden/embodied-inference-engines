@@ -162,6 +162,8 @@ jupyter lab ch03_runtime_cuda_graph.ipynb</code></pre><p>也可以下载后直�
 <h3 id="cuda-stream-2026-12-18">第二步：CUDA Stream 与多流重叠——把拷贝时间藏进计算里（2026-12-18）</h3>
 <p><strong>类比：一边卸货一边炒菜。</strong> 现代 GPU 里有独立的 <strong>Copy Engine（DMA 拷贝引擎）</strong> 和 <strong>Compute Engine（计算引擎）</strong>。如果你把所有操作都塞进默认流（Default Stream），它们只能排队串行：先拷贝相机 0 → 算相机 0 → 再拷贝相机 1 → 算相机 1……</p>
 <p>建 3 条独立的 <strong>CUDA Stream</strong>（并把主机端图像缓冲区锁在 <strong>Pinned Memory / 页锁定内存</strong>里，开启真正的异步 DMA），当 Compute Engine 在算相机 0 的 ViT 时，Copy Engine 同时在后台把相机 1 的图像搬进显存！</p>
+<p><strong>为什么普通 <code>numpy</code> 数组加了 <code>non_blocking=True</code> 依然无法异步重叠？</strong>
+因为操作系统随时可能把普通分页内存（Pageable Memory）换出到磁盘或挪动物理页框，GPU 的 DMA 引擎不敢直接去读不固定的物理地址——CUDA 驱动被迫悄悄退化成<strong>同步拷贝</strong>：先在后台用 CPU 把数据拷进一块临时的锁页中转区，再启动 DMA！只有提前分配 <strong>Pinned Memory（<code>torch.empty(..., pin_memory=True)</code>）</strong>把物理页钉死在内存里，DMA 引擎才能直接绕开 CPU 零干预搬运，真正实现计算与拷贝重叠。</p>
 <ul>
 <li><strong>串行耗时</strong>：<span class="arithmatex">\(T_{\text{serial}} = N_{\text{cam}} \cdot (t_{\text{h2d}} + t_{\text{vit}})\)</span></li>
 <li><strong>多流重叠耗时</strong>（当 <span class="arithmatex">\(t_{\text{vit}} \ge t_{\text{h2d}}\)</span> 时）：<span class="arithmatex">\(T_{\text{overlap}} = t_{\text{h2d}} + N_{\text{cam}} \cdot t_{\text{vit}}\)</span></li>
@@ -171,6 +173,7 @@ jupyter lab ch03_runtime_cuda_graph.ipynb</code></pre><p>也可以下载后直�
 - 3 条 CUDA Stream 重叠：<span class="arithmatex">\(0.8 + 3 \times 2.0 = \mathbf{6.8\text{ ms}}\)</span>，白省 <strong>1.6 ms</strong>（后续两路的拷贝时间完全隐身）！</p>
 <p><img alt="多路相机 CUDA Stream 流水线重叠" src="../figures/03-multi-stream.png" />
 <em>图 3-2 · 多流并发下，Cam 1 与 Cam 2 的 H2D 拷贝与上一路的 ViT 计算完全重叠，总耗时从 8.4 ms 压到 6.8 ms。</em></p>
+<p><strong>一句话</strong>：用 Pinned Memory 钉死物理页 + 独立 CUDA Stream 并发调度，才能把多路相机的 H2D 拷贝时间藏进 ViT 计算阴影里。</p>
 <hr />
 <h3 id="p99-2026-12-18">第三步：显存池与零动态分配——彻底消灭 p99 毛刺（2026-12-18）</h3>
 <p><strong>类比：酒店提前包场 vs 每次客人来了现盖房。</strong> 在实时机器人闭环里，<code>cudaMalloc</code> / <code>cudaFree</code> 是绝对的禁区——它们会触发全局同步，偶尔一次抖出 20–50 ms 的 p99 毛刺！</p>

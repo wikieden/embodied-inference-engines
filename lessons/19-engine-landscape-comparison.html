@@ -143,7 +143,12 @@ jupyter lab ch19_engine_landscape_comparison.ipynb</code></pre><p>也可以下�
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="9-2026-12-18">第一步：9 大经典开源引擎与内核库全景定位（2026-12-18）</h3>
-<p><strong>类比：造一辆赛车，发动机、变速箱和底盘不是同一个厂造的。</strong> 很多初学者把 vLLM、TensorRT、FlashInfer 混为一谈，其实它们分属<strong>服务调度层、图编译运行时层、底层算子内核层</strong>三个完全不同的生态位：</p>
+<p><strong>类比：造一辆 F1 赛车，车队调度台、变速箱底盘和发动机缸体从来不是同一个工厂造的。</strong> 很多工程师刚入行时会把 vLLM、TensorRT、llama.cpp 和 FlashInfer 混为一谈，甚至问“vLLM 和 TensorRT 哪个快？”——这其实是在问“调度台和发动机哪个快”。把现代开源推理生态拆成<strong>三层</strong>，所有项目的定位瞬间一清二楚：</p>
+<ol>
+<li><strong>第一层 · 服务调度与 KV 管理层（车队调度台）</strong>：负责把源源不断的并发请求拼批（Continuous Batching）、分页管理 KV Cache（PagedAttention）、跨请求复用前缀（RadixAttention）、协调多卡张量并行与 EPD 分离。代表：<strong>vLLM / vLLM-Omni、SGLang</strong>。</li>
+<li><strong>第二层 · 计算图编译与跨平台运行时层（底盘与变速箱）</strong>：负责把 PyTorch/ONNX 模型做算子融合、常量折叠、内存静态复用、CUDA Graph 捕获，并编译成特定硬件（NVIDIA / 高通 NPU / ARM / Apple Metal）的二进制执行计划。代表：<strong>TensorRT、TensorRT-LLM、ONNX Runtime、ExecuTorch、llama.cpp、MLX</strong>。</li>
+<li><strong>第三层 · 底层算子微内核库（发动机缸体）</strong>：手写 PTX / CUTLASS / Hopper TMA 汇编级极限核函数，解决单个 Attention 或低精度 GEMM 的硬件压榨。它们<strong>不直接对外提供 HTTP 服务</strong>，而是被第一、二层调用。代表：<strong>FlashInfer、DeepGEMM、Marlin、FlashAttention-3/4</strong>。</li>
+</ol>
 <table>
 <thead>
 <tr>
@@ -165,14 +170,14 @@ jupyter lab ch19_engine_landscape_comparison.ipynb</code></pre><p>也可以下�
 <tr>
 <td><strong>SGLang</strong></td>
 <td>服务调度层</td>
-<td>RadixAttention 前缀树、零开销重叠调度、结构化输出约束</td>
+<td>RadixAttention 前缀树、零开销重叠调度、结构化输出约束（FSM / xgrammar）</td>
 <td>Python + CUDA/C++</td>
 <td>多轮循环 Agent / Thinking VLA / RL Rollout</td>
 </tr>
 <tr>
 <td><strong>TensorRT (Core)</strong></td>
 <td>图编译运行时</td>
-<td>极致静态图算子融合、自动挑核、FP8/INT8 校准、CUDA Graph</td>
+<td>极致静态图算子融合、自动挑核（Myelin）、FP8/INT8 校准、CUDA Graph</td>
 <td>C++ / NVIDIA 全系</td>
 <td><strong>机载 Jetson Thor/Orin 视觉编码与动作专家绝对主力！</strong></td>
 </tr>
@@ -186,7 +191,7 @@ jupyter lab ch19_engine_landscape_comparison.ipynb</code></pre><p>也可以下�
 <tr>
 <td><strong>llama.cpp (GGML)</strong></td>
 <td>跨平台端侧 LLM</td>
-<td>零依赖纯 C/C++、GGUF 丰富的 2–8 bit 量化（Q4_K_M 等）</td>
+<td>零依赖纯 C/C++、GGUF 丰富的 2–8 bit 量化（Q4_K_M / IQ4_XS 等）</td>
 <td>C/C++ / CPU/Metal/CUDA</td>
 <td>无 NVIDIA 卡的工控机、消费级 PC 与轻量语言大脑</td>
 </tr>
@@ -207,7 +212,7 @@ jupyter lab ch19_engine_landscape_comparison.ipynb</code></pre><p>也可以下�
 <tr>
 <td><strong>MLX / <code>mlx-lm</code></strong></td>
 <td>Apple 统一内存框架</td>
-<td>零拷贝统一内存、延迟求值、极简 Python 教学与原型开发</td>
+<td>零拷贝统一内存（CPU/GPU 共享物理页）、延迟求值、极简 Python 原型</td>
 <td>C++/Metal/Python / Mac</td>
 <td>本机 Apple Silicon 离线验证与快速原型（如 <code>tiny-llm</code>）</td>
 </tr>
@@ -222,30 +227,86 @@ jupyter lab ch19_engine_landscape_comparison.ipynb</code></pre><p>也可以下�
 </table>
 <p><img alt="常用经典开源推理引擎生态定位图" src="../figures/19-oss-engines-map.png" />
 <em>图 19-1 · 经典开源引擎二维生态位：横轴区分云端吞吐 vs 端侧实时，纵轴区分纯 LLM/内核 vs 多模态通用计算图。</em></p>
+<p><strong>一句话</strong>：先分清“服务调度、图编译运行时、底层微内核”三层，就再也不会拿 vLLM 和 TensorRT 关公战秦琼。</p>
 <hr />
-<h3 id="2026-12-18">第二步：按硬件平台拼出“三层开源组合拳”（2026-12-18）</h3>
+<h3 id="2026-12-18">第二步：核心引擎内部执行机制与源码阅读地图（2026-12-18）</h3>
+<p>想真正把引擎用透（甚至自己改源码加具身定制特性），不能只停留在名字上，要看清它们<strong>内部到底怎么运转</strong>：</p>
+<ol>
+<li><strong>vLLM vs SGLang 的核心分歧（为什么 SGLang 在多轮 Agent / RL 里更快？）</strong>
+   - <strong>vLLM</strong> 用哈希块表（Block Table）管理 KV Cache，Prefix Caching 按固定块大小（如 16 Token）做哈希匹配，设计偏重高并发下的内存紧凑与通用性；
+   - <strong>SGLang</strong> 用一棵<strong>基数树（Radix Tree）</strong>组织所有历史 KV 前缀，只要前几轮的系统提示词、工具定义或机器人固定场景前缀相同，O(1) 指针命中零拷贝复用；更关键的是它的 <strong>Zero-Overhead CPU Scheduler</strong>——当 GPU 正在跑第 <span class="arithmatex">\(t\)</span> 步 Forward 时，CPU 已经提前把第 <span class="arithmatex">\(t+1\)</span> 步的批次调度、元数据组装全部算完放进队列，彻底把 Python 调度耗时藏进 GPU 执行阴影里！</li>
+<li><strong>TensorRT 为什么在机载单图上难以被超越？</strong>
+   - 编译期（<code>trtexec</code> / <code>Builder</code>）会在目标真卡（如 Jetson Thor）上<strong>逐个微基准实测</strong>不同分块尺寸和融合策略，把几十个小算子焊成单一 Myelin 融合大核，并提前算好全图所有中间张量的静态显存偏移地址（Workspace 复用）——运行时完全不调 <code>cudaMalloc</code>，p99 稳如钟表。代价是 <code>.engine</code> 文件<strong>强绑定 GPU 架构与 TensorRT 小版本</strong>，换卡必须重编。</li>
+<li><strong>一个周末读透推理引擎源码的高效路径</strong>（全部在本地 <code>llm-full-stack/materials/code/</code> 可直接对照）：
+   - <strong>第 1 步（2 小时）</strong>：先读 <code>nano-vllm</code>（仅 ~1,400 行纯 Python），看清 <code>Scheduler</code> → <code>BlockManager</code> → <code>ModelRunner</code> → <code>CUDA Graph</code> 四大核心类如何闭环；
+   - <strong>第 2 步（3 小时）</strong>：再读 <code>mini-sglang</code>，重点对照 <code>RadixCache</code> 树结构与 Overlap Scheduler 的双线程流水线；
+   - <strong>第 3 步（2 小时）</strong>：如果用 Mac，顺手看 <code>tiny-llm</code>（基于 MLX），亲手跑一遍 Attention、RoPE、KV Cache 与连续批处理；
+   - <strong>第 4 步（按需深挖）</strong>：带着具体问题去查 <code>vllm</code> / <code>sglang</code> / <code>TensorRT-LLM</code> / <code>flashinfer</code> 正式仓库对应的模块目录，切忌一上来从头翻几十万行大仓库！</li>
+</ol>
+<p><strong>一句话</strong>：读源码别啃几十万行大工程——先用半天吃透 <code>nano-vllm</code> 和 <code>mini-sglang</code> 的骨架，再去大仓按图索骥查具体算子与调度优化。</p>
+<hr />
+<h3 id="2026-12-18_1">第三步：按硬件平台拼出“三层开源组合拳”（2026-12-18）</h3>
+<p><strong>核心原则：生产级具身系统几乎从不存在“单一万能引擎”，而是按硬件平台把三层拼装成黄金组合。</strong></p>
 <p><img alt="工业具身推理栈三层组合架构" src="../figures/19-engine-stack-layers.png" />
 <em>图 19-2 · 没有单一万能引擎：生产级具身系统总是把服务调度、图编译与底层算子内核三层拼装起来。</em></p>
-<ol>
-<li><strong>云端/边缘多卡集群（H100 / B200 / 5090）</strong>：<code>SGLang / vLLM-Omni</code> + <code>FlashInfer</code> + <code>DeepGEMM FP8</code>（高并发高层大脑 + RL Rollout）；</li>
-<li><strong>机载 NVIDIA 板卡（Jetson Thor / Orin）</strong>：<code>CV-CUDA</code>（预处理）+ <code>TensorRT + CUDA Graph</code>（ViT / 动作专家）+ <code>FP8 精选层白名单</code> + <code>ROS 2 / Zenoh</code>；</li>
-<li><strong>非 NVIDIA / ARM / 高通 / 苹果端侧</strong>：<code>ONNX Runtime</code>（挂 QNN / OpenVINO EP）或 <code>ExecuTorch</code> / <code>llama.cpp</code> / <code>MLX</code>。</li>
-</ol>
-<p><strong>场景代码</strong>（ONNX Runtime 按硬件平台一行切换 Execution Provider——同一份 <code>.onnx</code> 无缝跑通 Jetson TensorRT、高通 NPU 与苹果 CoreML）：</p>
+<table>
+<thead>
+<tr>
+<th>目标硬件平台</th>
+<th>推荐三层组合拳</th>
+<th>为什么这样拼？</th>
+<th>常见踩坑提醒</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 云端 / 边缘多卡集群</strong>（H100 / B200 / 5090）</td>
+<td><code>SGLang / vLLM-Omni</code> + <code>FlashInfer</code> + <code>DeepGEMM (FP8)</code></td>
+<td>吃满多机并发、Radix 前缀复用与 RL Rollout 吞吐</td>
+<td>RL 训练时注意对齐 <code>FlashInfer</code> 与训练 <code>FA3</code> 的数值口径（第 13 章）</td>
+</tr>
+<tr>
+<td><strong>② 机载 NVIDIA 板卡</strong>（Jetson Thor / Orin）</td>
+<td><code>CV-CUDA / DALI</code> + <code>TensorRT + CUDA Graph</code> + <code>FP8 精选层白名单</code> + <code>ROS 2 / Zenoh</code></td>
+<td>极致单请求低延迟、确定性 p99、零 Python 调度毛刺</td>
+<td>切忌在 Jetson 上把多路相机预处理留在 CPU <code>PIL</code></td>
+</tr>
+<tr>
+<td><strong>③ 非 NVIDIA 端侧 / 嵌入式</strong>（高通 RB5 / 地平线 / RK3588 / Intel）</td>
+<td><code>ONNX Runtime</code>（挂 QNN / OpenVINO / RKNN EP）或 <code>ExecuTorch</code></td>
+<td>统一导出一次、靠硬件 EP 接管 NPU 加速、零 PyTorch 重运行时</td>
+<td>检查不支持算子是否静默回退到 CPU（Fallback），一退就慢 10 倍！</td>
+</tr>
+<tr>
+<td><strong>④ 消费级无卡工控机 / Apple Silicon</strong></td>
+<td><code>llama.cpp (GGUF Q4_K_M)</code> 或 <code>MLX</code></td>
+<td>纯 C++/Metal 零依赖、吃满统一内存带宽</td>
+<td>实时机械臂控制慎用纯 CPU 跑 7B，需严格测 p99</td>
+</tr>
+</tbody>
+</table>
+<p><strong>场景代码</strong>（ONNX Runtime 按硬件平台一行切换 Execution Provider，并开启回退告警——同一份 <code>.onnx</code> 无缝跑通 Jetson TensorRT、高通 NPU 与苹果 CoreML）：</p>
 <pre><code class="language-python">import onnxruntime as ort
 
 def load_cross_platform_engine(onnx_path: str, hardware: str) -&gt; ort.InferenceSession:
     ep_map = {
-        &quot;jetson_thor&quot;: [(&quot;TensorrtExecutionProvider&quot;, {&quot;trt_fp16_enable&quot;: True, &quot;trt_engine_cache_enable&quot;: True}),
-                        &quot;CUDAExecutionProvider&quot;],
+        &quot;jetson_thor&quot;: [
+            (&quot;TensorrtExecutionProvider&quot;, {
+                &quot;trt_fp16_enable&quot;: True,
+                &quot;trt_engine_cache_enable&quot;: True,             # 缓存编译好的 .engine，免去每次启动编译 5 分钟
+                &quot;trt_engine_cache_path&quot;: &quot;/var/cache/trt&quot;,
+            }),
+            &quot;CUDAExecutionProvider&quot;,
+        ],
         &quot;qualcomm_npu&quot;: [(&quot;QNNExecutionProvider&quot;, {&quot;backend_path&quot;: &quot;libQnnHtp.so&quot;})],
         &quot;apple_silicon&quot;: [&quot;CoreMLExecutionProvider&quot;, &quot;CPUExecutionProvider&quot;],
     }
     opts = ort.SessionOptions()
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    opts.log_severity_level = 2                              # 暴露静默回退到 CPU 的算子警告
     return ort.InferenceSession(onnx_path, sess_options=opts, providers=ep_map[hardware])
 </code></pre>
-<p><strong>一句话</strong>：读源码入门看 <code>nano-vllm</code>（1.4k 行）和 <code>tiny-llm</code>；云端服务选 vLLM/SGLang；机载 NVIDIA 闭环死磕 TensorRT + CUDA Graph + 底层融合核。</p>
+<p><strong>一句话</strong>：云端并发选 vLLM/SGLang 配 FlashInfer/DeepGEMM，机载 NVIDIA 死磕 CV-CUDA + TensorRT + CUDA Graph，异构非 N 卡用 ONNX Runtime EP 或 ExecuTorch 并盯紧 CPU 回退。</p>
 <hr />
 <h3 id="_2">动画演示：三层开源推理引擎组合选型</h3>
 <p><img alt="常用经典开源推理引擎生态分层" src="../animations/19-oss-engines.gif" /></p>

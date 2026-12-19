@@ -143,54 +143,66 @@ jupyter lab ch10_kv_freeze_action_expert.ipynb</code></pre><p>也可以下载后
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="vlm-kv-10-2026-12-18">第一步：为什么 VLM 的 KV 可以冻结 10 步不变？——块状因果遮罩（2026-12-18）</h3>
-<p><strong>类比：考场里老师把题干写在黑板上（写 1 遍），学生在草稿纸上演算 10 遍，老师绝不会偷看学生的草稿去改题干。</strong></p>
-<p>在 <span class="arithmatex">\(\pi_0\)</span> 的 MoT（Mixture of Transformers）架构里，一条序列由三块拼成：<code>[VLM 图像+指令前缀 800 tok] + [机器人本体状态 1 tok] + [带噪声动作块 50 tok]</code>。它的注意力遮罩被特意设计成<strong>块状因果遮罩（Block-wise Causal Mask）</strong>：
-1. <strong>VLM 前缀块内部</strong>：双向互看，但<strong>绝对看不到后面的状态和动作块</strong>；
-2. <strong>机器人状态块</strong>：看得到 VLM 前缀和自己，但看不到动作块；
-3. <strong>动作块内部</strong>：既看得到前面全部的 VLM 前缀和状态，动作块内部 50 个步之间也双向互看。</p>
-<p>正因为 <strong>VLM 前缀完全不依赖动作块</strong>，在 10 步 ODE 去噪中，无论带噪动作 <span class="arithmatex">\(x_t\)</span> 怎么迭代变化，<strong>VLM 每一层算出来的 <span class="arithmatex">\(K_{\text{vlm}}, V_{\text{vlm}}\)</span> 严格一模一样！</strong></p>
+<p><strong>类比：考场里老师把题干抄在黑板上（只写 1 遍），学生在草稿纸上反复演算 10 遍；只要老师绝不偷看学生的草稿去改题干，黑板上的字从第 1 步到第 10 步就永远不需要擦重写！</strong></p>
+<p>在 <span class="arithmatex">\(\pi_0\)</span> 的 <strong>MoT（Mixture of Transformers，双塔混合 Transformer）</strong>架构里，3B 大脑（PaliGemma VLM）和 0.3B 小脑（Action Expert）各自拥有独立的 QKV 投影和 FFN 权重，却在每一层的 Self-Attention 里拼成一条总长 <code>851</code> 的联合序列：<code>[VLM 图像+指令前缀 800 tok] + [机器人本体状态 1 tok] + [带噪声动作块 50 tok]</code>。</p>
+<p>很多初学者看到“每一层都做联合注意力”就慌了：那是不是每次迭代动作 <span class="arithmatex">\(x_t\)</span> 时，都要把 3B 大脑也一起重算 10 遍？<strong>绝对不需要！</strong> 秘密就在 <span class="arithmatex">\(\pi_0\)</span> 精心设计的<strong>块状因果遮罩（Block-wise Causal Mask）</strong>：
+1. <strong>块 1 · VLM 前缀块（800 tok）</strong>：块内部双向全可见（让图像和指令充分融合），但<strong>右上角全部掩码为 <span class="arithmatex">\(-\infty\)</span>——绝对看不到后面的本体状态和动作块！</strong>
+2. <strong>块 2 · 机器人本体状态块（1 tok）</strong>：看得到全部 800 个 VLM 前缀和自己，但看不到动作块（同样在 10 步 ODE 期间恒定不变，可以和 VLM 一起冻住！）；
+3. <strong>块 3 · 带噪动作块（50 tok）</strong>：既看得到前面全部的 VLM 前缀与本体状态，动作块内部 50 个时间步之间也双向互看（保证未来 1 秒轨迹首尾连贯）。</p>
+<p>因为注意力掩码严格满足 <span class="arithmatex">\(M_{ij} = 0\;(i \in \text{VLM},\; j \in \text{Action})\)</span>，无论带噪动作 <span class="arithmatex">\(x_t\)</span> 在 10 步去噪里怎么变，信息<strong>只能单向从大脑流向小脑，绝不逆流</strong>——因此 VLM 每一层的隐状态与 <span class="arithmatex">\(K_{\text{vlm}}, V_{\text{vlm}}\)</span> 在全部 10 步里<strong>数学上严格恒等</strong>！如果某篇论文把遮罩改成“全双向注意力”（大脑也能回头看带噪动作），那这张许可证就立刻失效，推理时被迫每步重算 3B 大脑。</p>
 <p><img alt="π0 块状因果遮罩示意图" src="../figures/10-block-causal-mask.png" />
 <em>图 10-2 · 块状因果遮罩：右上角全白（禁止 VLM 偷看动作），这正是推理引擎可以把 VLM 前缀 KV 原地冻结 10 步的数学许可证。</em></p>
+<p><strong>一句话</strong>：块状因果遮罩在架构层面切断了动作向 VLM 的反向信息流，这是推理引擎能把 3B 大脑冻结 10 步的根本前提。</p>
 <hr />
 <h3 id="kv-648-2026-12-18">第二步：冻结 KV 到底省了多少毫秒？——6.48 倍的硬核账（2026-12-18）</h3>
-<p>继续用第 1 章的简化机载芯片（<span class="arithmatex">\(100\text{ TFLOPS} / 200\text{ GB/s}\)</span>，BF16 <span class="arithmatex">\(b = 2\text{ B}\)</span>）：
-- <strong>如果不冻结（每步把 850 Token 重算一遍）</strong>：
-  10 步里 VLM 算 10 遍（<span class="arithmatex">\(10 \times 48.0 = 480.0\text{ ms}\)</span>）+ 动作专家 10 遍（<span class="arithmatex">\(30.0\text{ ms}\)</span>）= <strong><span class="arithmatex">\(510.0\text{ ms}\)</span></strong>；
-- <strong>开启 KV Cache 冻结</strong>：
-  1. <strong>阶段 A（只跑 1 次）</strong>：3B VLM 算完 800 个前缀 Token，耗时 <strong><code>48.0 ms</code></strong>，将 18 层（PaliGemma-3B 采用 MQA，1 个 KV 头，<span class="arithmatex">\(d_{\text{head}} = 256\)</span>）的 <span class="arithmatex">\(K_{\text{vlm}}, V_{\text{vlm}}\)</span> 冻结在显存里：</p>
-<pre><code> $$M_{\text{frozen\_kv}} = 2 \times 18 \times 1 \times 256 \times 800 \times 2 = 14{,}745{,}600\text{ B} \approx \mathbf{14.75\text{ MB}}$$
-</code></pre>
-<ol start="2">
-<li><strong>阶段 B（循环 10 次）</strong>：0.3B 动作专家每步读自身权重（<span class="arithmatex">\(3.0\text{ ms}\)</span>）+ 读 1 遍冻结的 <span class="arithmatex">\(14.75\text{ MB}\)</span> KV（<span class="arithmatex">\(14.75\text{ MB} / 200\text{ GB/s} = 0.074\text{ ms}\)</span>），10 步读冻结 KV 合计才 <strong><code>0.74 ms</code></strong>！</li>
-<li><strong>总耗时</strong>：<span class="arithmatex">\(48.0 + 30.0 + 0.74 = \mathbf{78.74\text{ ms}}\)</span>——<strong>直接提速 <span class="arithmatex">\(6.48\times\)</span>！</strong></li>
+<p>口说无凭，继续用第 1 章的简化机载芯片（<span class="arithmatex">\(F_{\text{eff}} = 100\text{ TFLOPS}\)</span>、<span class="arithmatex">\(B_{\text{eff}} = 200\text{ GB/s}\)</span>，BF16 <span class="arithmatex">\(b = 2\text{ B}\)</span>）算清一笔硬核时间账：</p>
+<ol>
+<li><strong>如果不冻结（朴素实现，每步把 850 Token 塞进整图重算）</strong>：
+   - 3B VLM 算 10 遍：<span class="arithmatex">\(10 \times 48.0 = 480.0\text{ ms}\)</span>；
+   - 0.3B 动作专家算 10 遍：<span class="arithmatex">\(10 \times 3.0 = 30.0\text{ ms}\)</span>；
+   - 总耗时：<strong><span class="arithmatex">\(510.0\text{ ms}\)</span></strong>（不到 2 Hz，真机完全跑不动！）。</li>
+<li>
+<p><strong>开启 KV Cache 冻结（两阶段拆图）</strong>：
+   - <strong>阶段 A · VLM Prefill（只跑 1 次）</strong>：3B VLM 算完 800 个前缀 Token，耗时 <strong><code>48.0 ms</code></strong>，把所有 18 层的 <span class="arithmatex">\(K_{\text{vlm}}, V_{\text{vlm}}\)</span> 原地冻结在显存里。PaliGemma-3B 采用 <strong>MQA（Multi-Query Attention，每层仅 1 个 KV 头，<span class="arithmatex">\(d_{\text{head}} = 256\)</span>）</strong>，总显存体积出奇地小：</p>
+<p>$<span class="arithmatex">\(M_{\text{frozen\_kv}} = 2 \times L_{\text{layer}} \times H_{\text{kv}} \times d_{\text{head}} \times N_{\text{pre}} \times b = 2 \times 18 \times 1 \times 256 \times 800 \times 2 = 14{,}745{,}600\text{ B} \approx \mathbf{14.75\text{ MB}}\)</span>$</p>
+</li>
 </ol>
+<ul>
+<li><strong>阶段 B · Action Expert ODE（循环 10 次）</strong>：每步读 0.3B 自身权重（<code>3.0 ms</code>）+ 顺手读 1 遍冻结的 <code>14.75 MB</code> KV（<span class="arithmatex">\(14.75\text{ MB} / 200\text{ GB/s} = 0.074\text{ ms}\)</span>）。注意看这个数字：<strong>10 步读完整块冻结 KV 合计才花 <code>0.74 ms</code>，不到总时间的 1%！</strong></li>
+<li><strong>总耗时</strong>：<span class="arithmatex">\(48.0 + 30.0 + 0.74 = \mathbf{78.74\text{ ms}}\)</span>——<strong>零精度损失，直接净提速 <span class="arithmatex">\(510.0 / 78.74 = \mathbf{6.48\times}\)</span>！</strong></li>
+</ul>
+<p><strong>选 VLM 主干时的架构彩蛋</strong>：为什么 <span class="arithmatex">\(\pi_0\)</span> 选 PaliGemma（MQA，1 个 KV 头）这么香？如果换成一个 28 层、8 个 KV 头的普通 GQA 模型，冻结 KV 体积会膨胀 6 倍以上，不仅更占显存，还会增加动作专家每步的访存负担。</p>
 <p><img alt="KV Cache 冻结收益对比" src="../figures/10-kv-freeze-speedup.png" />
 <em>图 10-1 · 冻结 VLM KV Cache 后，3B 大脑从跑 10 遍变跑 1 遍，10 步读取 14.75 MB 冻结 KV 仅花 0.74 ms，整机直接提速 6.48×。</em></p>
+<p><strong>一句话</strong>：冻结 VLM KV 把 3B 大脑从 10 遍压成 1 遍，用区区 0.74 ms 的 KV 读取代价换回了 6.48 倍的严格无损提速。</p>
 <hr />
-<h3 id="2026-12-18">第三步：推理引擎里怎么写“两阶段拆分执行”？（2026-12-18）</h3>
-<p>很多开源训练代码为了写起来省事，在 <code>forward()</code> 里直接把 VLM 和 Action Expert 拼成一个大矩阵一起跑。上线写推理引擎时，<strong>必须把模型手动劈成两张独立的计算图</strong>：
-- <strong>Engine 1（<code>vlm_prefill_engine</code>）</strong>：输入图像+指令 → 输出只读的 <code>frozen_kv_buffer</code>；
-- <strong>Engine 2（<code>action_expert_step_engine</code>）</strong>：输入 <code>(x_t, timestep, frozen_kv_buffer)</code> → 内部计算动作块自己的 <span class="arithmatex">\(Q_a, K_a, V_a\)</span>，在 Attention Kernel 里把 <code>[K_frozen, K_a]</code> 和 <code>[V_frozen, V_a]</code> 拼接（或用 FlashInfer 分段 KV 注意力直接零拷贝读取，避免每步 <code>torch.cat</code> 拷贝 15 MB 显存！）。</p>
-<p><strong>场景代码</strong>（避免每步 <code>torch.cat</code> 拷贝冻结 KV 的分段 Attention 融合思路）：</p>
+<h3 id="2026-12-18">第三步：推理引擎里怎么写“两阶段拆分 + 零拷贝静态尾插”？（2026-12-18）</h3>
+<p>很多开源训练代码为了写起来省事，在 <code>forward()</code> 里直接把 VLM 和 Action Expert 拼成一个大张量一起跑。一旦要上真机写推理引擎，<strong>必须把模型手动劈成两张独立的计算图</strong>：
+- <strong>Engine 1（<code>vlm_prefill_engine</code>）</strong>：输入 <code>(images, prompt_ids, state)</code> → 跑完 VLM + 状态块，直接把每一层的 <span class="arithmatex">\(K_{\text{vlm}}, V_{\text{vlm}}\)</span> 写进预先分配好的<strong>静态工作区前 801 槽</strong>；
+- <strong>Engine 2（<code>action_expert_step_engine</code>）</strong>：输入 <code>(x_t, timestep)</code> → 只算动作块自己的 50 个 <span class="arithmatex">\(Q_a, K_a, V_a\)</span>，再把 <code>K_a, V_a</code> 原地覆盖写进静态工作区的<strong>末尾 50 槽 <code>[801:851]</code></strong>，然后对整个 <code>[0:851]</code> 连续显存跑一次无因果掩码的 FlashAttention！</p>
+<p><strong>为什么绝对不要在循环里写 <code>torch.cat([k_frozen, k_act], dim=2)</code>？</strong>
+1. <strong>多余显存拷贝</strong>：<code>torch.cat</code> 每层每步都要把已经静止不动的 14.75 MB <code>k_frozen</code> 重新申请内存再拷贝一遍，10 步平白多搬 150 MB 显存；
+2. <strong>破坏 CUDA Graph</strong>：<code>torch.cat</code> 触发动态显存分配，会导致每次输出地址变化，无法按第 11 章把整段 10 步循环录进单张静态 CUDA Graph！
+3. <strong>进阶替代方案</strong>：如果前缀长度是动态变化的（比如视觉 Token 剪枝后有时 600、有时 800），可以直接用 <strong>FlashInfer</strong> 的分块/分页 KV Attention 核，在寄存器内直接拼读 <code>[k_frozen_ptr, k_act_ptr]</code>，连静态工作区尾插都省了！</p>
+<p><strong>场景代码</strong>（避免每步 <code>torch.cat</code> 拷贝冻结 KV 的静态工作区尾插零拷贝写法）：</p>
 <pre><code class="language-python">import torch
 import torch.nn.functional as F
 
 def joint_attn_with_frozen_kv(
-    q_act: torch.Tensor,       # [1, H, 50, D] 动作专家当前步 Query
-    k_act: torch.Tensor,       # [1, H_kv, 50, D] 动作专家当前步 Key
-    v_act: torch.Tensor,       # [1, H_kv, 50, D] 动作专家当前步 Value
-    k_frozen: torch.Tensor,    # [1, H_kv, 800, D] 冻结的 VLM Key（预分配只读槽）
-    v_frozen: torch.Tensor,    # [1, H_kv, 800, D] 冻结的 VLM Value
-    kv_workspace_k: torch.Tensor,  # [1, H_kv, 850, D] 静态工作区（前 800 已固定）
+    q_act: torch.Tensor,           # [1, H, 50, D] 动作专家当前步 Query
+    k_act: torch.Tensor,           # [1, H_kv, 50, D] 动作专家当前步 Key
+    v_act: torch.Tensor,           # [1, H_kv, 50, D] 动作专家当前步 Value
+    kv_workspace_k: torch.Tensor,  # [1, H_kv, 850, D] 预分配静态工作区（前 800 槽已由 Prefill 填好）
     kv_workspace_v: torch.Tensor,
+    prefix_len: int = 800,
 ) -&gt; torch.Tensor:
-    # 只把 50 个新动作 Token 写进静态工作区末尾，前 800 槽零拷贝复用！
-    kv_workspace_k[:, :, 800:, :].copy_(k_act)
-    kv_workspace_v[:, :, 800:, :].copy_(v_act)
-    # 动作块对全部 850 槽做全可见注意力（is_causal=False）
+    # 1. 只把 50 个新动作 Token 原地写进静态工作区末尾，前 800 槽零拷贝、零动态分配！
+    kv_workspace_k[:, :, prefix_len:, :].copy_(k_act)
+    kv_workspace_v[:, :, prefix_len:, :].copy_(v_act)
+    # 2. 动作块对全部 850 槽做全可见注意力（is_causal=False），完全兼容 CUDA Graph！
     return F.scaled_dot_product_attention(q_act, kv_workspace_k, kv_workspace_v, is_causal=False)
 </code></pre>
-<p><strong>一句话</strong>：块状因果遮罩给了冻结 KV 的数学合法性，把 VLM 和动作专家拆成两张独立引擎 + 静态工作区尾插写入，就是 <span class="arithmatex">\(\pi_0\)</span> 级推理引擎最核心的加速架构。</p>
+<p><strong>一句话</strong>：块状因果遮罩给了冻结 KV 的数学合法性，把 VLM 和动作专家拆成两张独立引擎 + 静态工作区零拷贝尾插写入，就是 <span class="arithmatex">\(\pi_0\)</span> 级推理引擎最核心的加速架构。</p>
 <hr />
 <h3 id="kv-510-ms-787-ms">动画演示：KV 冻结把 510 ms 砍到 78.7 ms</h3>
 <p><img alt="π0 KV Cache 冻结" src="../animations/10-kv-freeze-action-expert.gif" /></p>

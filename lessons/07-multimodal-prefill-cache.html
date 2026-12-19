@@ -145,15 +145,15 @@ jupyter lab ch07_multimodal_prefill_cache.ipynb</code></pre><p>也可以下载�
 <h3 id="projector-scatter-2026-12-18">第一步：图文是怎么拼进同一条序列的——Projector 与 Scatter 拼装（2026-12-18）</h3>
 <p><strong>类比：把外语插图翻译成同一本教材的字号，贴进预留的空白页。</strong> ViT 输出的视觉特征维度 <span class="arithmatex">\(D_{\text{vis}}\)</span>（例如 SigLIP 的 1152）往往和 VLM 主干的隐藏维度 <span class="arithmatex">\(D_{\text{llm}}\)</span>（例如 Gemma / Qwen 的 2048）对不上。引擎在进入 VLM 第 0 层之前，要走两步标准拼装：</p>
 <ol>
-<li><strong>维度对齐（Projector）</strong>：过一层线性投影或两层 MLP，把 <code>[768, D_vis]</code> 变成 <code>[768, D_llm]</code>；</li>
-<li><strong>占位符替换（Scatter）</strong>：Tokenizer 事先在文本序列里放好 768 个特殊的 <code>&lt;image_pad&gt;</code> 占位 Token；查完词嵌入表得到 <code>[L, D_llm]</code> 后，引擎用一条 <code>masked_scatter_</code> 把 Projector 算好的视觉向量<strong>原地填进占位槽</strong>，随后整条 <code>[L, D_llm]</code> 进入 VLM Prefill，并<strong>和纯文本共享同一套 PagedAttention 分页 KV Cache！</strong></li>
+<li><strong>维度对齐（Projector）</strong>：过一层线性投影或两层 MLP，把 3 路相机拼平后的 <code>[1, 768, 1152]</code> 投射成 <code>[1, 768, 2048]</code>；</li>
+<li><strong>占位符替换（Scatter）</strong>：Tokenizer 事先在文本序列里放好 768 个特殊的 <code>&lt;image_pad&gt;</code> 占位 Token；查完词嵌入表得到 <code>[1, 968, 2048]</code> 后，引擎用一条 <code>masked_scatter_</code> 把 Projector 算好的视觉向量<strong>原地填进占位槽</strong>（不改变序列总长与位置索引），随后整条 <code>[1, 968, 2048]</code> 进入 VLM Prefill，并<strong>和纯文本共享同一套 PagedAttention 分页 KV Cache！</strong></li>
 </ol>
 <p><img alt="多模态前缀融合与 KV Cache 写入流程图" src="../figures/07-projector-alignment.png" />
 <em>图 7-2 · 视觉特征经 Projector 对齐维度后，通过 Scatter 原地替换文本中的 <code>&lt;image_pad&gt;</code> 占位符，统一送入 VLM Prefill 并写入分页 KV。</em></p>
 <p><strong>一句话</strong>：进了 VLM 第 0 层之后，视觉 Token 和文本 Token 已经长得一模一样，共享同一套注意力和分页 KV 管理器。</p>
 <hr />
 <h3 id="prefix-caching-47-2026-12-18">第二步：多模态 Prefix Caching 的“位置陷阱”——一个顺序差出 47% 算力！（2026-12-18）</h3>
-<p><strong>类比：写作文改了第一段，后面全得重抄；只改最后一段，前面一字不动。</strong> VLM 主干默认使用<strong>因果注意力遮罩（Causal Mask）</strong>：第 <span class="arithmatex">\(i\)</span> 个 Token 的 Key 和 Value 依赖于它前面的所有 Token <span class="arithmatex">\(0, 1, \dots, i-1\)</span>。</p>
+<p><strong>类比：写作文改了第一段，后面全得重抄；只改最后一段，前面一字不动。</strong> VLM 主干默认使用<strong>因果注意力遮罩（Causal Mask）</strong>：第 <span class="arithmatex">\(i\)</span> 个 Token 的 Key 和 Value 严格依赖于它前面的所有 Token <span class="arithmatex">\(0, 1, \dots, i-1\)</span>。</p>
 <p>这导致了一个无数工程师上线才踩的大坑——<strong>多模态 Prefix Cache 位置陷阱</strong>：
 - <strong>错误排布</strong>：<code>[当前动态相机图像 768 tok] + [固定系统提示与任务指令 200 tok]</code>。
   每一帧机器人都在动，最前面的 768 个图像 Token 必然变化；在因果遮罩下，排在后面的 200 个固定指令 Token 必须重新 attend 到新图像，<strong>整条前缀缓存命中率直接归零（0%）！</strong>
@@ -163,14 +163,17 @@ jupyter lab ch07_multimodal_prefill_cache.ipynb</code></pre><p>也可以下载�
 <p><strong>例子</strong>：
 - 错误排布（动态图在前）：命中 <code>0 / 968 = 0.0%</code>，每帧重算 968 Token；
 - 正确排布（静态 200 + 256 = 456 Token 在前，动态 512 Token 在后）：前 456 Token <strong>100% 命中 Prefix Cache</strong>，每帧只算新增的 512 Token，<strong>不改一行模型权重，直接省掉 <span class="arithmatex">\(456 / 968 = \mathbf{47.1\%}\)</span> 的 Prefill 计算量！</strong></p>
+<p><strong>注意特例（双向图像前缀，如 PaliGemma / <span class="arithmatex">\(\pi_0\)</span>）</strong>：如果在块状遮罩里让静态指令块看不到动态图像块，静态指令依然 100% 可复用；但如果设计成<strong>全双向互看</strong>（指令也能回头看动态图像），那么每一帧指令的 KV 都会随图像变掉，复用立刻失效！</p>
 <p><img alt="多模态 Prefix Caching 排布对比" src="../figures/07-prefix-order.png" />
 <em>图 7-1 · 因果遮罩下，静态指令与静态参考图必须排在动态当前帧前面，才能触发 Prefix Cache 命中。</em></p>
+<p><strong>一句话</strong>：因果遮罩下，“静态指令 + 静态参考图在前，动态实时画面在后”是一条零成本白赚 47% Prefill 算力的黄金排布律。</p>
 <hr />
-<h3 id="2026-12-18">第三步：图像块的缓存键怎么算——多模态内容哈希（2026-12-18）</h3>
+<h3 id="2026-12-18">第三步：图像块的缓存键怎么算——多模态内容哈希与传感器噪声坑（2026-12-18）</h3>
 <p>第 4 章我们看到，纯文本 Prefix Caching 是拿 <code>token_ids</code> 算链式 SHA-256 哈希。但多模态里所有图片位置在 <code>token_ids</code> 里都长得一模一样（全是 <code>&lt;image_pad&gt;</code> 占位 ID）！如果直接拿 <code>token_ids</code> 算哈希，引擎会把两张完全不同的照片误判成同一张图，直接吐出灾难性的错误动作！</p>
 <p>现代多模态引擎（如 vLLM <code>prefix_caching.md</code>）的解法是<strong>多模态感知哈希（Multimodal-aware Hashing）</strong>：
-- 文本块：用 <code>(prev_hash, token_ids)</code> 算哈希；
-- 含图像的块：把图像本身的<strong>像素内容哈希 <code>image_hash</code>（或全局唯一 <code>image_uuid</code>）+ 块内偏移</strong>一起混进链式哈希！</p>
+- <strong>文本块</strong>：用 <code>(prev_hash, token_ids)</code> 算哈希；
+- <strong>含图像的块</strong>：把图像本身的<strong>内容指纹 <code>image_hash</code>（或全局唯一 <code>image_uuid</code>）+ 块内偏移</strong>一起混进链式哈希！
+- <strong>真机实操避坑（传感器电子噪声）</strong>：相机传感器哪怕对着完全静止的画面，相邻两帧也会有 <span class="arithmatex">\(\pm 1\)</span> 个灰度级的随机噪点，直接算原始像素 <code>blake2b</code> 会导致每帧哈希都不同。因此：<strong>静态参考图</strong>用固定文件 UUID（100% 命中），而<strong>动态实时帧</strong>不需要指望精确像素哈希命中，它的复用交给第 6 章的<strong>余弦相似度 VLA-Cache</strong>！</p>
 <p><strong>场景代码</strong>（vLLM 风格的多模态前缀拼装与图像内容哈希键生成）：</p>
 <pre><code class="language-python">import hashlib
 

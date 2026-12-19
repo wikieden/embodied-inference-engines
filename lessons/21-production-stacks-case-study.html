@@ -143,6 +143,8 @@ jupyter lab ch21_production_stacks_case_study.ipynb</code></pre><p>也可以下�
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="2026-12-18">第一步：三大真实工业栈全景横评（2026-12-18）</h3>
+<p><strong>类比：同样要跑完拉力赛，三支车队选了三种截然不同的改装思路——<code>openpi</code> 是极简一体碳纤维车架（JAX/XLA），<code>GR00T 2 Turbo</code> 是逐颗螺丝手工调校的厂队冠军车（TensorRT + CUDA Graph），<code>LeRobot Async</code> 是开源模块化万用底盘（PyTorch + gRPC）。</strong></p>
+<p>把前面 20 章的零件拼到真实工业界，当今具身智能最具代表性的三大推理栈在底层编译、通信异步和实测性能上的全景对照如下：</p>
 <table>
 <thead>
 <tr>
@@ -155,23 +157,23 @@ jupyter lab ch21_production_stacks_case_study.ipynb</code></pre><p>也可以下�
 </thead>
 <tbody>
 <tr>
-<td><strong><code>openpi</code> (<span class="arithmatex">\(\pi_0\)</span>)</strong></td>
+<td><strong><code>openpi</code> (<span class="arithmatex">\(\pi_0\)</span> / <span class="arithmatex">\(\pi_{0.5}\)</span>)</strong></td>
 <td><strong>JAX / XLA</strong> <code>jax.jit</code> 整图编译（含 <code>lax.while_loop</code> 展开 10 步 ODE）</td>
-<td>WebSocket 异步传动作块（桌边工作站 → 机器人）</td>
+<td>WebSocket 异步传动作块（桌边工作站 → 机器人），支持客户端 RTC</td>
 <td><strong>73 ms</strong>（RTX 4090，板外 Wi-Fi 86 ms）</td>
-<td>代码极简干净、XLA 自动融合强；但生态偏 JAX，往 Jetson C++/TRT 移植需重写</td>
+<td>代码极简干净、XLA 自动融合强；但生态偏 JAX，往机载 Jetson C++/TRT 移植需重写</td>
 </tr>
 <tr>
 <td><strong>GR00T 2 Turbo</strong></td>
 <td><strong>TensorRT + CUDA Graph + 精选层 FP8</strong> + 后台流式视频编码预取</td>
-<td>Client-Server 异步 + 训练期 RTC + SONIC 50 Hz 伺服</td>
-<td><strong>123.97 ms</strong>（Jetson Thor 120W，从 720 ms 压下 <strong>5.81×</strong>）；38.4 ms（RTX 5090）</td>
+<td>Client-Server 异步 + 训练期 RTC + SONIC 50 Hz 全身运控</td>
+<td><strong>123.97 ms</strong>（Jetson Thor 120W，从 720 ms 压下 <strong>5.81×</strong>）；<strong>38.4 ms</strong>（RTX 5090）</td>
 <td><strong>工业量产机载标杆</strong>，每毫秒都榨干；工程复杂度高，强绑定 NVIDIA 栈</td>
 </tr>
 <tr>
 <td><strong>LeRobot Async</strong></td>
 <td><strong>PyTorch</strong>（可插 <code>torch.compile</code> / TensorRT 后端）</td>
-<td>gRPC 异步客户端 + 动作块队列 + RTC 过渡</td>
+<td>gRPC 异步客户端 + <code>ActionQueue</code> 动作块队列 + RTC / 平滑过渡</td>
 <td><strong>~95 ms</strong>（工作站通用）</td>
 <td><strong>开源生态最全</strong>、接新模型和真机最快；默认 Python 开销大，需按本书第 2–5 章二次压榨</td>
 </tr>
@@ -179,23 +181,29 @@ jupyter lab ch21_production_stacks_case_study.ipynb</code></pre><p>也可以下�
 </table>
 <p><img alt="三大真实工业栈延迟对比" src="../figures/21-three-prod-stacks.png" />
 <em>图 21-1 · 三大真实工业具身推理栈中位延迟与技术路线对比。</em></p>
+<p><strong>一句话</strong>：三套工业栈分别代表了“科研极简整图编译（openpi）”、“机载量产极致压榨（GR00T 2）”和“通用开源快速接入（LeRobot）”三条黄金路线。</p>
 <hr />
 <h3 id="openpi-vs-gr00t-2-2026-12-18">第二步：解剖 <code>openpi</code> vs GR00T 2 的核心设计哲学（2026-12-18）</h3>
 <p><img alt="openpi vs GR00T 2 架构差异图" src="../figures/21-groot2-vs-openpi-arch.png" />
 <em>图 21-2 · openpi 靠 JAX/XLA 整图编译一气呵成；GR00T 2 靠分段 TensorRT + 后台视频预取 + 精选层 FP8 榨干 Jetson Thor。</em></p>
-<ol>
-<li><strong>为什么 <code>openpi</code> 不用写一行 CUDA C++ 就能在 4090 上跑到 73 ms？</strong>
-   - 因为 JAX 的函数式纯图约束天然逼着代码写成<strong>静态形状 + 无副作用</strong>，<code>jax.jit</code> 自动把 ViT + VLM Prefill + 10 步动作专家 <code>lax.while_loop</code> 交给 XLA 编译器做全局算子融合与显存复用，省去了 PyTorch Eager 绝大部分发令墙！</li>
-<li><strong>GR00T 2 Turbo 是怎么在 120 W 机载 Jetson Thor 上把 720.41 ms 压到 123.97 ms 的？</strong>
-   - 我们在第 1 章已经算过它的五步瀑布，现在把全书 1–20 章串联起来看，你会发现它<strong>每一步都踩中了我们讲的核心技术</strong>：<ul>
-<li>文本特征与视频 KV 复用（第 4、7、10 章）→ 省 <code>105.9 ms</code>；</li>
-<li>TensorRT 静态融合编译（第 2 章）→ 省 <code>358.4 ms</code>；</li>
-<li>CUDA Graph 整图重放（第 3、11 章）→ 消除发令墙；</li>
-<li>机器人观测校准 + 精选层 FP8（第 12 章）→ 省 <code>71.8 ms</code>；</li>
-<li>去噪步数 <code>2v4a → 1v2a</code> + 后台视频预取（第 5、11、18 章）→ 省 <code>58.3 ms</code> 最终落到 <strong><code>124 ms</code></strong>！</li>
-</ul>
-</li>
-</ol>
+<h4 id="1-openpi-cuda-c-rtx-4090-73-ms">1. 为什么 <code>openpi</code> 不用写一行 CUDA C++ 就能在 RTX 4090 上跑到 73 ms？</h4>
+<p>很多团队把 <code>openpi</code> 的权重直接转成 PyTorch Eager 跑在同一张 4090 上，延迟立刻膨胀到 <strong>180–220 ms</strong>！差距不在权重，而在<strong>编译范式</strong>：
+- JAX 强制函数式无副作用与<strong>严格静态张量形状</strong>，加上用 <code>jax.lax.while_loop</code> 替代 Python <code>for</code> 循环，使得 <code>@jax.jit</code> 能把 <strong>ViT 编码 + VLM Prefill + KV 冻结 + 10 步动作专家 ODE</strong> 整块交给 <strong>XLA（Accelerated Linear Algebra）</strong> 编译器；
+- XLA 自动完成跨算子融合（RMSNorm+RoPE+线性层、SiLU+Mul）、跨步显存槽原地复用，并把整个 10 步循环降成单一 GPU 执行流——<strong>开箱即自动避开了 PyTorch Eager 的未融合搬运墙和 CPU 发令墙！</strong>
+- 它的架构短板也很明显：WebSocket 跑在桌边工作站上，依赖稳定局域网；若要塞进没有 Python/JAX 运行时的量产机载 Jetson C++ 盒子，仍需拆图重编成 TensorRT。</p>
+<h4 id="2-gr00t-2-turbo-120-w-jetson-thor-581">2. GR00T 2 Turbo 如何在 120 W 机载 Jetson Thor 上砍下 5.81 倍延迟？</h4>
+<p>把第 1 章的 GR00T 2 五步瀑布和全书前 20 章的技术逐一连线，你会发现<strong>工业量产不是靠某一招黑科技，而是把每一层漏水全堵死</strong>：
+1. <strong>运行时复算消除（<code>720.41 → 614.53 ms</code>，省 105.9 ms）</strong>：文本指令没变时复用文本编码，预计算时间步 Embedding，动作多步去噪全程复用冻结视频 KV（对应第 4、7、10 章）；
+2. <strong>TensorRT 静态融合编译（<code>614.53 → 256.12 ms</code>，省 358.4 ms，占总降幅 60.1%！）</strong>：分段导出静态图、算子深度融合与 Thor 目标卡自动挑核（对应第 2 章）；
+3. <strong>CUDA Graph 整图重放（<code>256.12 → 254.00 ms</code>；在更快的 RTX 5090 上省 <code>5.04 ms</code>）</strong>：消除逐核 CPU 发令抖动，把 p99 钉死（对应第 3、11 章）；
+4. <strong>机器人真实观测校准 + 精选层 FP8（<code>254.00 → 182.22 ms</code>，省 71.8 ms）</strong>：只对安全的投影层和 FFN 降 FP8，保留动作头与敏感层高精（对应第 12、13 章）；
+5. <strong>算法-引擎协同收尾（<code>182.22 → 123.97 ms</code>，省 58.3 ms）</strong>：把去噪步数从 <code>2v4a</code> 调优到 <code>1v2a</code> + 后台流式视频编码预取 + 真机旁路 Video VAE Decoder，稳稳驱动 <strong>SONIC 50 Hz 人形全身控制</strong>（对应第 5、11、18 章）！</p>
+<p><strong>一句话</strong>：<code>openpi</code> 赢在用 XLA 整图编译器以最少代码换 80% 性能；<code>GR00T 2 Turbo</code> 赢在用分段 TensorRT + 精选层 FP8 + 后台预取榨干最后 20% 机载极限。</p>
+<hr />
+<h3 id="lerobot-async-2026-12-18">第三步：LeRobot Async 怎么补短板？以及三大栈的共同规律（2026-12-18）</h3>
+<p>HuggingFace 的 <strong>LeRobot Async</strong> 是目前开源社区接真机最快的框架：它把相机采集与 50 Hz 伺服放进机器人端 <code>RobotClient</code>，把 PyTorch 策略放进局域网 <code>PolicyServer</code>，两者通过 <strong>gRPC</strong> 异步传递动作块，并在客户端自带动作块队列与平滑衔接。它的默认短板在于服务端还是原生 PyTorch Eager——但在生产演进中，团队通常采用<strong>“两阶段路线”</strong>：
+- <strong>第 1 个月（跑通真机 Demo）</strong>：直接用 LeRobot Async 接入机械臂和相机，先把数据闭环、安全限幅和异步队列跑通；
+- <strong>第 3–6 个月（量产上车 Jetson Thor）</strong>：保持前端通信与异步执行器接口不变，把服务端内部的 PyTorch 模型<strong>原地替换</strong>成 GR00T 2 风格的 <code>CV-CUDA + TensorRT + CUDA Graph + 精选层 FP8</code> 引擎，平滑升级而无需推倒重来！</p>
 <p><strong>场景代码</strong>（对照 <code>openpi</code> 的 JAX/XLA 整图编译写法：<code>jax.jit</code> 自动把 VLM Prefill 与 <code>lax.while_loop</code> 10 步 ODE 融成单张静态执行图）：</p>
 <pre><code class="language-python">import jax
 import jax.numpy as jnp
@@ -217,7 +225,7 @@ def openpi_sample_actions(params, images, tokens, rng_key, steps: int = 10):
     _, clean_actions = jax.lax.while_loop(lambda c: c[0] &lt; steps, body_fn, (0, x0))
     return clean_actions
 </code></pre>
-<p><strong>一句话</strong>：三大工业栈虽然前端框架不同（JAX / TRT / PyTorch），但底层全部收敛到了同一套法则——<strong>静态图编译 + KV 冻结复用 + 异步动作块 + 后台视觉预取</strong>。</p>
+<p><strong>一句话</strong>：三大工业栈虽然前端框架不同（JAX / TRT / PyTorch），但底层全部收敛到了同一套法则——<strong>静态图编译 + KV 冻结复用 + 客户端/服务端异步动作块解耦 + 后台视觉预取</strong>。</p>
 <hr />
 <h3 id="_2">动画演示：三大工业栈架构与实测延迟对照</h3>
 <p><img alt="三大工业栈对照" src="../animations/21-prod-stacks.gif" /></p>

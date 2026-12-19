@@ -143,24 +143,30 @@ jupyter lab ch22_paradigm_diff_ar_vs_flow.ipynb</code></pre><p>也可以下载�
 </blockquote>
 <h2 id="_1">讲解</h2>
 <h3 id="decode2026-12-18">第一步：时间占比剖面完全相反——一个死磕 Decode，一个前后两段并重（2026-12-18）</h3>
-<p><strong>类比：马拉松运动员（纯自回归）和铁人三项选手（Flow 动作专家）——不能用同一种训练食谱。</strong></p>
-<p>把两大流派在 <code>200 GB/s</code> 机载硬件上的端到端时间占比剖开来看，差异触目惊心：
+<p><strong>类比：马拉松长跑选手（纯自回归）和铁人三项选手（Flow 动作专家）——虽然都在赛场上拼速度，但绝对不能照搬同一份体能训练食谱！</strong></p>
+<p>很多从纯 LLM 推理团队转做具身智能的工程师，第一反应是把在文本大模型上百试百灵的清单（W4A16 权重量化、投机解码、PagedAttention）原封不动往 VLA 上套，结果发现要么<strong>完全没效果</strong>，要么<strong>直接把机械臂搞炸</strong>。根源在于阿姆达尔定律（Amdahl's Law）：</p>
+<div class="arithmatex">\[S_{\text{total}} = \frac{1}{(1 - f) + f / s}\]</div>
+<p>其中 <span class="arithmatex">\(f\)</span> 是被优化环节在总耗时里的占比，<span class="arithmatex">\(s\)</span> 是该环节的局部加速比。如果两个模型流派的<strong>瓶颈占比 <span class="arithmatex">\(f\)</span> 完全相反</strong>，同一招优化的收益就会天差地别！</p>
+<p>把两大主流具身流派放在同一块 <code>200 GB/s</code> 机载硬件上剖开时间账：
 - <strong>流派 ① · 纯自回归 / Thinking VLA（OpenVLA、FAST、Gemini-ER / 1.5 Thinking）</strong>：
-  Prefill 只占 <strong>~15%</strong>，高达 <strong>85%</strong> 的时间全部耗在<strong>逐词 Decode 的显存带宽墙</strong>上（每吐 1 个动作词或思考词，都要把 3B–7B 甚至 MoE 权重重读一遍）！
+  - 每次动作预测要逐词吐出 <code>30–60</code> 个离散动作 Token（或先吐 20–50 个“内心独白”思考词再吐动作词）；
+  - Prefill 只占 <strong>~15%</strong>，高达 <strong>85%</strong> 的端到端时间全部耗在<strong>逐词 Decode 的显存带宽墙</strong>上——每吐出 1 个词，都要把整块 3B–7B 主干权重从 HBM 完整重读一遍！
 - <strong>流派 ② · VLM + 扩散 / Flow 动作专家（<span class="arithmatex">\(\pi_0\)</span>、<span class="arithmatex">\(\pi_{0.5}\)</span>、GR00T N1、RDT-1B）</strong>：
-  ViT + VLM Prefill 占 <strong>~61%</strong>（<strong>算力墙</strong>），0.3B 动作专家 10 步 ODE 占 <strong>~39%</strong>（<strong>带宽墙 + CPU 发令墙</strong>）。</p>
+  - 前段 ViT + VLM Prefill（800 Token 一次性算完）占 <strong>~61%</strong>，是典型的<strong>算力墙（Compute-bound）</strong>；
+  - 后段 0.3B 动作专家盯住冻结 KV 跑 10 步 ODE，占 <strong>~39%</strong>，是<strong>轻量权重带宽墙 + 10 步 CPU 发令墙</strong>！</p>
 <p><img alt="流派 ① vs ② 端到端时间占比剖面" src="../figures/22-ar-vs-flow-profile.png" />
 <em>图 22-2 · 流派 ① 85% 卡在逐词 Decode 带宽墙；流派 ② 61% 卡在 Prefill 算力墙、39% 卡在动作专家 10 步迭代。</em></p>
+<p><strong>一句话</strong>：流派 ① 的生命线在 85% 的大模型逐词 Decode 带宽墙；流派 ② 的生命线在前段 61% 的 Prefill 算力墙与后段 39% 的多步 ODE 迭代。</p>
 <hr />
 <h3 id="2026-12-18">第二步：同一招优化在两大流派上收益天差地别（2026-12-18）</h3>
-<p>直接看 4 项核心优化杠杆在两个流派上的实测/理论加速比对照：</p>
+<p>把 4 项最核心的推理加速杠杆同时拍在两个流派上，用数字直接看反差：</p>
 <table>
 <thead>
 <tr>
 <th>优化招数</th>
 <th>流派 ① 自回归 / Thinking VLA</th>
 <th>流派 ② VLM + Flow 动作专家</th>
-<th>为什么差异巨大？</th>
+<th>底层物理原因</th>
 </tr>
 </thead>
 <tbody>
@@ -168,7 +174,7 @@ jupyter lab ch22_paradigm_diff_ar_vs_flow.ipynb</code></pre><p>也可以下载�
 <td><strong>KV Cache 冻结（第 10 章）</strong></td>
 <td><code>1.00×</code>（自回归天生已用标准 KV Cache）</td>
 <td><strong><code>6.48×</code>（头号必做！）</strong></td>
-<td>Flow 动作专家每步需看全前缀，不冻结就要重算 10 遍 VLM</td>
+<td>Flow 动作专家每步需看全前缀，不冻结就要重算 10 遍 3B VLM</td>
 </tr>
 <tr>
 <td><strong>投机解码 EAGLE-3（第 14 章）</strong></td>
@@ -180,39 +186,46 @@ jupyter lab ch22_paradigm_diff_ar_vs_flow.ipynb</code></pre><p>也可以下载�
 <td><strong>Reflow 少步蒸馏（第 11 章）</strong></td>
 <td><code>1.00×</code>（<strong>完全不适用！</strong>）</td>
 <td><strong><code>2.50×</code>（10→4 步）</strong></td>
-<td>仅适用于 ODE / 扩散迭代去噪轨迹拉直</td>
+<td>仅适用于把 ODE / 扩散弯曲轨迹拉直减少步数</td>
 </tr>
 <tr>
 <td><strong>Fused W4A16 权重量化（第 12 章）</strong></td>
-<td><strong><code>3.75×</code>（砍大模带宽奇效）</strong></td>
+<td><strong><code>3.75×</code>（砍大模型带宽奇效！）</strong></td>
 <td><code>1.50×</code>（<strong>仅限 VLM；动作头禁 4-bit！</strong>）</td>
-<td>流派 ① 全程读大模型权重；流派 ② 前段算力主导，且动作头怕量化漂移</td>
+<td>流派 ① 全程读大模型权重（带宽主导）；流派 ② 前段算力主导，且动作头怕量化漂移</td>
 </tr>
 </tbody>
 </table>
+<p><strong>例子（用阿姆达尔定律验证为什么 W4A16 在两派上差距巨大）</strong>：
+- 对流派 ①（85% 是 Decode 带宽主导）：用 Fused W4A16 把权重搬运压缩 4×，理论整机提速 <span class="arithmatex">\(1 / (0.15 + 0.85/4) = \mathbf{2.76\times \sim 3.75\times}\)</span>；
+- 对流派 ②（前段 61% VLM Prefill 是算力主导，只把权重量化到 4-bit 却仍在 FP16 Tensor Core 上算，Prefill 几乎不提速 <span class="arithmatex">\(s \approx 1.05\)</span>！只有后段若强行量化才提速，但动作头又不能上 4-bit）——因此对流派 ② 的 VLM Prefill，<strong>必须上原生硬件加速的 FP8 Tensor Core（W8A8）才能砍算力耗时</strong>，而不是 W4A16！</p>
 <p><img alt="四项优化杠杆在流派 ① vs ② 上的加速比对比" src="../figures/22-ar-vs-flow-levers.png" />
 <em>图 22-1 · 同一招优化在不同流派上收益天差地别：切忌拿纯 LLM 引擎的优化清单盲目套在 Flow 动作专家上！</em></p>
+<p><strong>一句话</strong>：流派 ① 吃投机解码和 W4A16 带宽压缩；流派 ② 吃 KV 冻结、Reflow 少步和 FP8 原生算力，盲目串药轻则无效、重则掉点。</p>
 <hr />
-<h3 id="moe-2026-12-18">第三步：精度敏感点与 MoE 特殊陷阱（2026-12-18）</h3>
+<h3 id="moe-2026-12-18">第三步：精度敏感点、MoE 特殊陷阱与混合流派组合打法（2026-12-18）</h3>
+<p>除了速度杠杆不同，两大流派在<strong>数值精度雷区</strong>上也各有命门：</p>
 <ol>
-<li><strong>流派 ①（自回归 / Thinking + RL）最怕踩的坑</strong>：
-   - <strong>RL 后训练 Train–Infer Mismatch</strong>（第 13 章）：Rollout 用 vLLM FP8 / PagedAttention、Trainer 用 FSDP BF16，64 步思考链指数放大成 <code>ratio = 2.61</code> 直接训崩；
-   - <strong>MoE 架构（如 Qwen3-MoE）的特殊性</strong>：batch = 1 时虽然只激活少数专家，但每步不同 Token 激活不同专家导致读取分散，且 <strong>MoE Router 门控必须死守 BF16/FP32</strong>，否则 1e-3 误差直接把 Token 路由给完全不同的专家！</li>
-<li><strong>流派 ②（Flow 动作专家）最怕踩的坑</strong>：
-   - 动作专家最终投影层与 ODE 积分状态（<code>x = x + dt * v</code>）绝不能粗暴降到 INT4/FP8，必须按第 12 章走 <strong>VLM 精选层 FP8 + 动作头保 BF16/FP32 混合精度白名单</strong>。</li>
+<li><strong>流派 ①（自回归 / Thinking + RL）的两大雷区</strong>：
+   - <strong>RL 后训练 Train–Infer Mismatch</strong>（第 13 章）：Rollout 用 vLLM FP8 / PagedAttention、Trainer 用 FSDP BF16，64 步思考链的微小 logprob 漂移按乘法指数放大成重要性采样比 <code>ratio = 2.61</code>，直接把 GRPO/PPO 训崩；
+   - <strong>MoE（Mixture of Experts）架构的特殊陷阱</strong>（如 Qwen3-MoE、DeepSeek-VL）：batch = 1 时虽然每步只激活 Top-2 专家，但相邻 Token 激活的专家各不相同导致 HBM 读取分散；更致命的是 <strong>MoE Router（专家路由门控）必须死守 BF16/FP32</strong>——Router 输出只要差了 <code>1e-3</code>，原本排第 2 和第 3 的专家就会互换位置，导致整层输出突变、彻底劈叉！</li>
+<li><strong>流派 ②（Flow 动作专家）的精度雷区</strong>：
+   - 连续动作的最终线性投影层、时间步 AdaLN 调制以及 ODE 积分状态累加器（<code>x = x + dt * v</code>）绝不能粗暴降到 INT4/FP8，必须按第 12 章执行 <strong>“VLM 精选层 FP8 + 动作头与累加器保 BF16/FP32”</strong> 的白名单策略。</li>
+<li><strong>混合流派（如 Gemini Robotics 1.5 / <span class="arithmatex">\(\pi_{0.5}\)</span> Thinking）的组合打法</strong>：
+   - 这类模型先用流派 ① 自回归吐出 15 个词的“内心独白”，再把思考词冻进 KV 里交给流派 ② 动作专家跑 4–10 步 Flow。引擎里必须<strong>分段派药</strong>：思考段走 <strong>RadixAttention + EAGLE-3 投机解码</strong>（并支持隔几帧复用一次思考词），动作段立刻切到 <strong>KV 冻结 + 整段 CUDA Graph Replay</strong>！</li>
 </ol>
-<p><strong>场景代码</strong>（Thinking VLA 混合模型同时调用两套优化：思考链走 EAGLE-3 投机解码，动作块走 KV 冻结 + 整段 CUDA Graph）：</p>
+<p><strong>场景代码</strong>（Thinking + Flow 混合 VLA 在引擎内分段调用两套优化：思考链走 EAGLE-3 投机解码，动作块走 KV 冻结 + 整段 CUDA Graph）：</p>
 <pre><code class="language-python">def infer_thinking_flow_vla(engine, images, prompt_ids, reuse_thought: bool):
-    # 1. 前缀填充：静态指令命中 Radix Cache，视觉编码写入共享 KV
+    # 1. 前缀填充：静态指令命中 Radix Cache，视觉编码写入共享 KV（FP8 Tensor Core 算力加速）
     kv = engine.vlm_prefill_with_radix(images, prompt_ids)
     # 2. 流派 ① 段：按间隔复用或用 EAGLE-3 投机解码极速吐出 15 词内心独白（严格无损）
     if not reuse_thought:
         thought_ids, kv = engine.speculative_decode(kv, max_new_tokens=15, draft_gamma=4)
-    # 3. 流派 ② 段：冻结包含思考词的完整 KV，1 次 CUDA Graph Replay 跑完 4 步 Flow ODE
+    # 3. 流派 ② 段：冻结包含思考词的完整 KV，1 次 CUDA Graph Replay 跑完 4 步 Flow ODE（动作头保 BF16）
     action_chunk = engine.replay_flow_action_graph(kv)
     return action_chunk
 </code></pre>
-<p><strong>一句话</strong>：流派 ① 拼的是“RadixAttention + EAGLE-3 投机解码 + Fused W4A16 + RL 算子对齐”；流派 ② 拼的是“KV 冻结 + Reflow 少步 + 整段 CUDA Graph + 动作头精度保护”。</p>
+<p><strong>一句话</strong>：流派 ① 拼的是“RadixAttention + EAGLE-3 投机解码 + Fused W4A16 + RL/Router 精度对齐”；流派 ② 拼的是“KV 冻结 + Reflow 少步 + 整段 CUDA Graph + 动作头精度保护”；混合模型就分段各吃各的药。</p>
 <hr />
 <h3 id="1-vs-2">动画演示：四大优化招数在流派 ① vs ② 上的收益反差</h3>
 <p><img alt="流派对比（一）：自回归 vs Flow 动作专家" src="../animations/22-ar-vs-flow.gif" /></p>
