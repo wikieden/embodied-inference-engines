@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡：《具身智能与多模态推理引擎》第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡的可交互动画…">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/24-multi-service-gpu-npu.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡：《具身智能与多模态推理引擎》第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡的可交互动画…">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/24-multi-service-gpu-npu.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡：《具身智能与多模态推理引擎》第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡的可交互动画…">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡","url":"https://wikieden.github.io/embodied-inference-engines/animations/24-multi-service-gpu-npu.html","description":"多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡：《具身智能与多模态推理引擎》第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"多服务共存与异构算力（GPU + NPU/DLA）调度 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：多服务共存与异构算力（GPU + NPU/DLA）调度</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 24 章 · 多服务共存调度：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</h1>
+<p class="sub">配套讲义：<a href="../lessons/24-multi-service-gpu-npu-scheduling.html">第 24 章 · 多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a>。拖动卸载到 DLA/副 NPU/CPU 的后台服务比例，看主 GPU 上 GR00T 2 的 p99 尾延迟如何从 268 ms 压回 134 ms 安全线内。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="off">自己拖：非核心服务卸载到 DLA/NPU/CPU 比例（%）</label><input type="range" id="off" min="0" max="100" step="10" value="100"><span id="offv">100</span></div>
+<p class="note">看点：① 未治理时 8 个 CUDA 进程吃掉 49.5 GB 内存，ASR/TTS/ROS 抢卡让 GR00T 2 p99 飙到 268 ms；② NITROS 零拷贝合并进程省 14 GB；③ 把 2D 检测/安全避障卸给 DLA、把 ASR/TTS 卸给 CPU/副 NPU，主 GPU 配合 MPS 隔离，p99 稳在 134 ms（< 160 ms 红线）。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 未治理惨案：Isaac ROS + GR00T 2 + ASR/TTS 挤在 1 张卡，吃掉 49.5 GB',s:0},
+  {cap:'② 多服务抢卡：GR00T 2 Turbo p99 从 124 ms 飙升到 268 ms（严重超时！）',s:1},
+  {cap:'③ 第一斧 · Isaac ROS NITROS 零拷贝合并进程：省下 5.5 GB Context 与拷贝',s:2},
+  {cap:'④ 第二斧 · 硬件卸载：2D 检测给 DLA、缩放给 VIC、ASR/TTS 给 CPU/副 NPU',s:3},
+  {cap:'⑤ 第三斧 · CUDA MPS 锁死 P0 60% SM：GR00T 2 p99 压回 134 ms（安全达标！）',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customOff=null;
+
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(360,val/maxV*360));
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(note||(val.toFixed(1)),{x:186+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(offPct){
+  const p99=268-134*(offPct/100);
+  const mem=49.5-14.0*(offPct/100);
+  txt(`卸载与隔离度 = ${offPct}% → 主 GPU 内存 ${mem.toFixed(1)} GB，GR00T 2 p99 = ${p99.toFixed(1)} ms`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar(100,'GR00T 2 p99 延迟',p99,290,p99<=160?'var(--good)':'var(--bad)',`${p99.toFixed(1)} ms（红线 160）`);
+  bar(165,'主 GPU 显存占用',mem,60,'var(--accent)',`${mem.toFixed(1)} GB`);
+  txt(p99<=160?'✓ 主 GPU 算力充裕，闭环零丢帧':'⚠ 非核心服务仍在抢占主 GPU SM/带宽！',{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customOff!==null){drawCustom(customOff);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  bar(90,'未治理 p99',268,290,'var(--bad)','268 ms（超时抖动）');
+  if(f.s>=2)bar(145,'+ NITROS 零拷贝',210,290,'var(--warm)','210 ms（省拷贝/显存）');
+  if(f.s>=3)bar(200,'+ DLA/NPU 卸载',152,290,'var(--accent)','152 ms（腾出 SM）');
+  if(f.s>=4)bar(255,'+ MPS 配额隔离',134,290,'var(--good)','134 ms（稳在 160 内！）');
+}
+
+function reset(){k=0;customOff=null;draw()}
+function next(){if(customOff!==null){customOff=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('off').oninput=e=>{ANIM.stop();customOff=+e.target.value;$('offv').textContent=customOff;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

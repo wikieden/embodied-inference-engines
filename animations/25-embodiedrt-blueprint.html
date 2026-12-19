@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）：《具身智能与多模态推理引擎》第 25 章 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/25-embodiedrt-blueprint.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型） · 具身智能与多模态推理引擎">
+<meta property="og:description" content="EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）：《具身智能与多模态推理引擎》第 25 章 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/25-embodiedrt-blueprint.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型） · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型） · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）：《具身智能与多模态推理引擎》第 25 章 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）","url":"https://wikieden.github.io/embodied-inference-engines/animations/25-embodiedrt-blueprint.html","description":"EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）：《具身智能与多模态推理引擎》第 25 章 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"EmbodiedRT 理想具身专用推理引擎蓝图 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：EmbodiedRT 理想具身专用推理引擎蓝图</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 25 章 · 终章：理想具身专用推理引擎 EmbodiedRT 六大子系统</h1>
+<p class="sub">配套讲义：<a href="../lessons/25-ideal-embodied-engine-rfc.html">第 25 章 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a>。融合全书 24 章的 RFC 级架构蓝图；拖动查看 3 个开源立项阶段的 p99 延迟目标与能力演进。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="ph">自己拖：查看开源立项阶段（1=MVP 2=异构精度 3=v1.0）</label><input type="range" id="ph" min="1" max="3" step="1" value="3"><span id="phv">3</span></div>
+<p class="note">看点：EmbodiedRT 用六大子系统填补 vLLM、TensorRT 与 LeRobot 之间的生态空白——从零拷贝预处理、异构 KV 冻结、精度与训推一致性门禁，到整段 CUDA Graph、异步 RTC 看门狗与异构 GPU+NPU 排班。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 痛点：vLLM 偏云端吞吐，TensorRT 偏静态单图，LeRobot 困在 Python GIL',s:0},
+  {cap:'② 子系统 1–2：训推同核零拷贝预处理 + 异构三段图 & 冻结 KV 工作区',s:1},
+  {cap:'③ 子系统 3–4：精度白名单与 SNR/KL 门禁 + 静态显存池 / MPS / DLA 卸载',s:2},
+  {cap:'④ 子系统 5–6：异步 RTC 队列 + 300 ms 断网看门狗 + Rust/C++ 无 GIL 总线',s:3},
+  {cap:'⑤ 6 个月三阶段目标：3B VLA 机载 p99 从 120 ms → 55 ms → 28 ms！',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customPh=null;
+
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(10,val/maxV*360);
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(note,{x:186+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(p){
+  const titles=['','Phase 1 · MVP (第 1–2 月)','Phase 2 · 异构与精度 (第 3–4 月)','Phase 3 · 生态 v1.0 (第 5–6 月)'];
+  const ms=[0,120,55,28];
+  const desc=['','打通 π0/SmolVLA 三段 TRT + KV 冻结 + RTC 异步队列','FP8 融合核 + 训推 SNR/KL 门禁 + NITROS/MPS 多服务排班','四大流派插件 + 副 NPU 卸载 + C++/Rust 无 GIL 核心'];
+  txt(titles[p],{x:340,y:40,'text-anchor':'middle',class:'cap'},sv);
+  bar(105,'3B VLA 目标 p99',ms[p],140,p===3?'var(--good)':'var(--accent)',`${ms[p]} ms`);
+  el('rect',{x:60,y:175,width:560,height:66,rx:10,fill:'var(--accent-bg)',stroke:'var(--accent)','stroke-width':1.8},sv);
+  txt(desc[p],{x:340,y:212,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customPh!==null){drawCustom(customPh);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  const mods=[
+    ['① 训推同核零拷贝预处理','② 异构三段图 + KV 冻结'],
+    ['③ 精度白名单 + SNR/KL 门禁','④ 显存池 + MPS + DLA/NPU'],
+    ['⑤ 异步 RTC + 断网看门狗','⑥ Rust/C++ + ROS 2/Zenoh']
+  ];
+  mods.forEach((pair,r)=>{
+    const show=f.s>=r+1;
+    pair.forEach((m,c)=>{
+      const x=55+c*300, y=82+r*74;
+      el('rect',{x,y,width:270,height:50,rx:8,fill:show?'var(--good)':'var(--accent-bg)',opacity:show?.24:.35,stroke:show?'var(--good)':'var(--muted)','stroke-width':1.6},sv);
+      txt(m,{x:x+135,y:y+30,'text-anchor':'middle',class:'big'},sv);
+    });
+  });
+  if(f.s>=4)txt('全书 25 章收官：一套可直接立项开源的具身专用推理引擎！',{x:340,y:322,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customPh=null;draw()}
+function next(){if(customPh!==null){customPh=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('ph').oninput=e=>{ANIM.stop();customPh=+e.target.value;$('phv').textContent=customPh;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

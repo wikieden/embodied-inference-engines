@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎：《具身智能与多模态推理引擎》第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/16-async-rtc-pipeline.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎：《具身智能与多模态推理引擎》第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/16-async-rtc-pipeline.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎：《具身智能与多模态推理引擎》第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎","url":"https://wikieden.github.io/embodied-inference-engines/animations/16-async-rtc-pipeline.html","description":"异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎：《具身智能与多模态推理引擎》第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：异步推理与 RTC 动作块平滑衔接 · 异步推理与动作块平滑衔接：RTC 与流水线引擎</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 16 章 · 异步 RTC 流水线：跳过过期 d 步 + 软遮罩平滑接缝</h1>
+<p class="sub">配套讲义：<a href="../lessons/16-async-rtc-engine.html">第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎</a>。50 Hz 控制、H=50 步、R=25 步、M=5 步；拖动推理延迟 L(ms) 观察剩余安全余量何时归零。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="lat">自己拖：端到端推理延迟 L（ms）</label><input type="range" id="lat" min="40" max="460" step="20" value="160"><span id="latv">160</span></div>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(360,val/maxV*360));
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(note||(val.toFixed(1)),{x:186+w,y:y+16,class:'m'},sv);
+}
+const ST=[
+       {cap:'① 50 Hz 控制（20 ms/步），动作块 H=50 步，重规划间隔 R=25 步',s:0},
+       {cap:'② 推理延迟 L=160 ms → 到达时前 d=8 步已过期，必须直接跳过！',s:1},
+       {cap:'③ 视野铁律：H(50) ≥ d(8) + R(25) + M(5) = 38，剩 12 步(240 ms)余量',s:2},
+       {cap:'④ 交接处硬切单步跳 12 mm；M=3 步线性/RTC 软遮罩首步仅走 3 mm（降 75%）',s:3},
+       {cap:'⑤ 看门狗监控超时，余量耗尽前自动降速安全停机',s:4}
+     ];
+     function drawCustom(lat){
+       const d=Math.ceil(lat/20);
+       const used=d+25+5;
+       const margin=50-used;
+       txt(`L = ${lat} ms → 过期 d = ${d} 步，已用 ${used}/50 步，余量 ${margin} 步 (${margin*20} ms)`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+       bar(100,'过期 d + R + M',used,60,margin>=0?'var(--accent)':'var(--bad)',`${used} 步`);
+       bar(165,'动作块总视野 H',50,60,'var(--good)','50 步 (1000 ms)');
+       txt(margin>=0?`✓ 留有 ${margin*20} ms 抗 p99 抖动余量`:'🚨 视野爆表！控制器将断粮停顿！',{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+     }
+     function drawPreset(f){
+       bar(95,'已用 (d=8+R=25+M=5)',38,55,'var(--accent)','38 步');
+       bar(150,'安全余量 (12 步)',12,55,'var(--good)','240 ms 缓冲');
+       if(f.s>=3)bar(210,'硬切 vs RTC 跳变',3,15,'var(--good)','12 mm → 3 mm（降 75%）');
+     }
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customVal=null;
+function draw(){
+  clear(sv);
+  if(customVal!==null){drawCustom(customVal);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  drawPreset(f);
+}
+function reset(){k=0;customVal=null;draw()}
+function next(){if(customVal!==null){customVal=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('lat').oninput=e=>{ANIM.stop();customVal=+e.target.value;$('latv').textContent=customVal;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

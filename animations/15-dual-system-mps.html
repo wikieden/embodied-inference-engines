@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离：《具身智能与多模态推理引擎》第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/15-dual-system-mps.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离：《具身智能与多模态推理引擎》第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/15-dual-system-mps.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离：《具身智能与多模态推理引擎》第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离","url":"https://wikieden.github.io/embodied-inference-engines/animations/15-dual-system-mps.html","description":"高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离：《具身智能与多模态推理引擎》第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：高低频双系统调度与 CUDA MPS 隔离 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 15 章 · 高低频双系统：CUDA MPS 如何防止高层规划抢死低层控制</h1>
+<p class="sub">配套讲义：<a href="../lessons/15-dual-system-scheduling.html">第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a>。低层 20 Hz 预算 50 ms；无隔离时高层 200 ms 抢占让低层飙到 225 ms；拖动低层 SM 配额观察耗时。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="sm">自己拖：给低层 VLA 划定的 SM 配额（%）</label><input type="range" id="sm" min="20" max="80" step="5" value="40"><span id="smv">40</span></div>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(360,val/maxV*360));
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(note||(val.toFixed(1)),{x:186+w,y:y+16,class:'m'},sv);
+}
+const ST=[
+       {cap:'① 三层时钟：高层 VLM 1 Hz + 低层 VLA 20 Hz (50 ms) + 伺服 500 Hz',s:0},
+       {cap:'② 无隔离惨案：高层 200 ms 霸占全卡，低层延迟飙到 225 ms（丢 4 帧！）',s:1},
+       {cap:'③ 开启 CUDA MPS：低层锁死 40% SM 专属配额，高层用 60% SM',s:2},
+       {cap:'④ 低层稳定在 37.5 ms（始终 < 50 ms 红线），实现零丢帧闭环！',s:3},
+       {cap:'⑤ 配合无锁环形缓冲，彻底解耦三层线程',s:4}
+     ];
+     function drawCustom(sm){
+       const lat=25.0/(sm/100)*0.6;
+       txt(`低层 SM 配额 = ${sm}% → 低层最坏延迟 = ${lat.toFixed(1)} ms（红线 50 ms）`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+       bar(100,'无隔离抢占',225,250,'var(--bad)','连丢 4 帧');
+       bar(165,`MPS (${sm}% SM)`,lat,250,lat<=50?'var(--good)':'var(--warm)',lat<=50?'稳在 50 ms 内':'超出预算!');
+       txt(lat<=50?'✓ 满足 20 Hz 实时闭环要求':'⚠ SM 配额过小，低层超时！',{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+     }
+     function drawPreset(f){
+       bar(100,'无隔离抢占',225,250,'var(--bad)','225 ms（丢 4 帧）');
+       if(f.s>=2)bar(165,'MPS 隔离 (40% SM)',37.5,250,'var(--good)','37.5 ms（零丢帧）');
+       const rx=175+50/250*370;
+       el('line',{x1:rx,y1:88,x2:rx,y2:215,stroke:'var(--warm)','stroke-dasharray':'4 3','stroke-width':2},sv);
+       txt('50 ms 红线',{x:rx,y:232,'text-anchor':'middle',class:'m'},sv);
+     }
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customVal=null;
+function draw(){
+  clear(sv);
+  if(customVal!==null){drawCustom(customVal);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  drawPreset(f);
+}
+function reset(){k=0;customVal=null;draw()}
+function next(){if(customVal!==null){customVal=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('sm').oninput=e=>{ANIM.stop();customVal=+e.target.value;$('smv').textContent=customVal;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

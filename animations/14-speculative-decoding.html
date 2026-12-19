@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操：《具身智能与多模态推理引擎》第 14 章 · 投机解码与并行解码在具身模型上的实操的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/14-speculative-decoding.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操：《具身智能与多模态推理引擎》第 14 章 · 投机解码与并行解码在具身模型上的实操的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/14-speculative-decoding.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操：《具身智能与多模态推理引擎》第 14 章 · 投机解码与并行解码在具身模型上的实操的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操","url":"https://wikieden.github.io/embodied-inference-engines/animations/14-speculative-decoding.html","description":"投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操：《具身智能与多模态推理引擎》第 14 章 · 投机解码与并行解码在具身模型上的实操的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：投机解码无损加速比 · 投机解码与并行解码在具身模型上的实操 · 具身智能与多模态推理引擎</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 14 章 · 投机解码：小模型猜 4 词、大模型一次验货，严格无损快 1.91×</h1>
+<p class="sub">配套讲义：<a href="../lessons/14-speculative-and-parallel-decoding.html">第 14 章 · 投机解码与并行解码在具身模型上的实操</a>。草稿步数 γ=4、相对耗时 c=0.15；拖动接受率 α 看净加速比如何变化。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="al">自己拖：草稿接受率 α（%）</label><input type="range" id="al" min="30" max="95" step="5" value="75"><span id="alv">75</span></div>
+<p class="note">看点：① 小草稿连续猜 γ=4 个 Token 仅花 0.60 步大模时间；② 大模型 1 次并行前向验证全部 4 个并白送 1 个纠正/奖励 Token；③ α=75% 时每轮期望接受 3.05 词，花 1.60 步时间，净提速 1.91× 且分布 100% 无损。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 小草稿模型连续猜 γ=4 个动作/思考 Token（仅花 4 × 0.15 = 0.60 步时间）',s:0},
+  {cap:'② 大模型 1 次并行前向验证这 4 个草稿（读 1 遍权重，花 1.00 步时间）',s:1},
+  {cap:'③ 拒绝采样：α=75% 时期望接受 (1 − 0.75⁵)/(1 − 0.75) = 3.05 个 Token！',s:2},
+  {cap:'④ 每轮耗时 1.60 步、产出 3.05 词 → 严格无损提速 1.91×！',s:3},
+  {cap:'⑤ 适用：FAST 动作词、Thinking VLA 内心独白；不改主干分布零掉点',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customA=null;
+
+function drawCustom(aPct){
+  const a=aPct/100, g=4, c=0.15;
+  const expAcc=(1-Math.pow(a,g+1))/(1-a);
+  const cost=g*c+1;
+  const sp=expAcc/cost;
+  txt(`γ = 4, c = 0.15, 接受率 α = ${aPct}%`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  const w1=expAcc/5*420, w2=cost/5*420;
+  txt('期望产出词数',{x:145,y:116,'text-anchor':'end',class:'m'},sv);
+  el('rect',{x:155,y:100,width:w1,height:24,rx:4,fill:'var(--good)',opacity:.88},sv);
+  txt(expAcc.toFixed(2)+' Token',{x:162+w1,y:116,class:'m'},sv);
+
+  txt('单轮相对耗时',{x:145,y:176,'text-anchor':'end',class:'m'},sv);
+  el('rect',{x:155,y:160,width:w2,height:24,rx:4,fill:'var(--warm)',opacity:.88},sv);
+  txt(cost.toFixed(2)+' 大模步',{x:162+w2,y:176,class:'m'},sv);
+  txt(`严格无损净加速比：${sp.toFixed(2)}×`+(sp<1?'（接受率太低，反而变慢！）':''),{x:340,y:258,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customA!==null){drawCustom(customA);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  const toks=['t1','t2','t3','t4'];
+  for(let i=0;i<4;i++){
+    const x=120+i*105;
+    const ok=f.s<2?true:(i<3);
+    el('rect',{x,y:95,width:84,height:42,rx:8,fill:f.s>=2?(ok?'var(--good)':'var(--bad)'):'var(--accent)',opacity:.85},sv);
+    txt(toks[i]+(f.s>=2?(ok?' ✓':' ✗'):' 猜'),{x:x+42,y:121,'text-anchor':'middle',class:'big'},sv);
+  }
+  if(f.s>=1){
+    el('rect',{x:120,y:165,width:400,height:34,rx:6,fill:'var(--warm)',opacity:.25,stroke:'var(--warm)','stroke-width':1.6},sv);
+    txt('大模型 1 次并行验货（读权重 1 遍 = 1.00 步）',{x:320,y:187,'text-anchor':'middle',class:'m'},sv);
+  }
+  if(f.s>=3)txt('3.05 Token ÷ 1.60 步 = 1.91× 严格无损提速',{x:340,y:262,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customA=null;draw()}
+function next(){if(customA!==null){customA=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('al').oninput=e=>{ANIM.stop();customA=+e.target.value;$('alv').textContent=customA;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

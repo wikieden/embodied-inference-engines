@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账：《具身智能与多模态推理引擎》第 20 章 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/20-profiling-snr.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账：《具身智能与多模态推理引擎》第 20 章 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/20-profiling-snr.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账：《具身智能与多模态推理引擎》第 20 章 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账","url":"https://wikieden.github.io/embodied-inference-engines/animations/20-profiling-snr.html","description":"端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账：《具身智能与多模态推理引擎》第 20 章 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"端到端 Nsight 剖析与逐层 SNR 数值对账 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：端到端 Nsight 剖析与逐层 SNR 数值对账</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 20 章 · 端到端剖析：清掉 39% 系统毛刺 + 逐层 SNR 抓精度劈叉</h1>
+<p class="sub">配套讲义：<a href="../lessons/20-profiling-and-p99-debugging.html">第 20 章 · 端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a>。165 ms 总延迟里，65 ms (39.4%) 是驱动缓冲、CPU 预处理、GIL 与多余同步；拖动优化比例看端到端收益。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="clean">自己拖：已清理的非模型系统开销比例（%）</label><input type="range" id="clean" min="0" max="100" step="10" value="80"><span id="cleanv">80</span></div>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(360,val/maxV*360));
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(note||(val.toFixed(1)),{x:186+w,y:y+16,class:'m'},sv);
+}
+const ST=[
+       {cap:'① 表观总延迟 165 ms：很多人第一反应是去量化模型……',s:0},
+       {cap:'② Nsight 全链路打点发现：驱动 18 + 预处理 10 + GIL 22 + sync 15 = 65 ms！',s:1},
+       {cap:'③ 非模型开销占了 39.4%！不动权重先清系统毛刺，直接压到 100 ms',s:2},
+       {cap:'④ 精度排障靠逐层 SNR 对账：健康 > 30 dB，某层断崖跌破 20 dB 立刻锁定！',s:3},
+       {cap:'⑤ 铁律：先 Profiling 抓时间大头，再 SNR 抓精度元凶',s:4}
+     ];
+     function drawCustom(pct){
+       const sys=65*(1-pct/100);
+       const tot=100+sys;
+       txt(`清理 ${pct}% 系统毛刺后：总延迟 = ${tot.toFixed(1)} ms（模型纯算 100 ms + 系统 ${sys.toFixed(1)} ms）`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+       bar(100,'清理前总延迟',165,180,'var(--bad)','含 65 ms 系统毛刺');
+       bar(165,'清理后总延迟',tot,180,'var(--good)',`省 ${(65-sys).toFixed(1)} ms`);
+     }
+     function drawPreset(f){
+       bar(85,'模型纯推理',100,175,'var(--good)','60.6%');
+       if(f.s>=1)bar(140,'非模型系统毛刺',65,175,'var(--bad)','39.4%（驱动/PIL/GIL/sync）');
+       if(f.s>=3)txt('逐层 SNR 门禁：健康 > 30 dB · 告警 20–30 dB · 劈叉 < 20 dB',{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+     }
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customVal=null;
+function draw(){
+  clear(sv);
+  if(customVal!==null){drawCustom(customVal);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  drawPreset(f);
+}
+function reset(){k=0;customVal=null;draw()}
+function next(){if(customVal!==null){customVal=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('clean').oninput=e=>{ANIM.stop();customVal=+e.target.value;$('cleanv').textContent=customVal;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

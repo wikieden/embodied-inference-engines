@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家：《具身智能与多模态推理引擎》第 22 章 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/22-ar-vs-flow.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家：《具身智能与多模态推理引擎》第 22 章 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/22-ar-vs-flow.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家：《具身智能与多模态推理引擎》第 22 章 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家","url":"https://wikieden.github.io/embodied-inference-engines/animations/22-ar-vs-flow.html","description":"流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家：《具身智能与多模态推理引擎》第 22 章 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"流派对比（一）：自回归 VLA vs Flow 动作专家 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：流派对比（一）：自回归 VLA vs Flow 动作专家</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 22 章 · 模型流派差异（一）：纯自回归 / Thinking VLA vs Flow 动作专家</h1>
+<p class="sub">配套讲义：<a href="../lessons/22-paradigm-diff-ar-vs-flow.html">第 22 章 · 不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a>。同一招优化在不同流派上收益天差地别；拖动切换优化招数看两大流派的加速比差异。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="lv">自己拖：切换优化招数（1=KV冻结 2=投机解码 3=Reflow 4=W4A16）</label><input type="range" id="lv" min="1" max="4" step="1" value="2"><span id="lvv">2</span></div>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(360,val/maxV*360));
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(note||(val.toFixed(1)),{x:186+w,y:y+16,class:'m'},sv);
+}
+const ST=[
+       {cap:'① 流派 ① 自回归 VLA：85% 耗时卡在逐词 Decode 带宽墙',s:0},
+       {cap:'② 流派 ② Flow 动作专家：61% 吃 Prefill 算力，39% 吃 10 步 ODE 带宽',s:1},
+       {cap:'③ 投机解码 (EAGLE-3)：流派 ① 赚 1.91×，流派 ② 完全用不上 (1.00×)！',s:2},
+       {cap:'④ KV 冻结 + Reflow 少步：流派 ② 赚 6.48× + 2.50×，是头号杀器！',s:3},
+       {cap:'⑤ 结论：先定流派剖面，再挑对症优化招数，切忌盲目照搬 LLM 经验',s:4}
+     ];
+     function drawCustom(lv){
+       const names=['','KV Cache 冻结','投机解码 (EAGLE-3)','Reflow 少步蒸馏','Fused W4A16 量化'];
+       const ar=[0,1.0,1.91,1.0,3.75], fl=[0,6.48,1.0,2.50,1.50];
+       txt(`单项优化：${names[lv]} — 在两大流派上的加速比对比`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+       bar(105,'① 自回归 / Thinking',ar[lv],7.0,'var(--accent)',ar[lv].toFixed(2)+'×');
+       bar(165,'② Flow 动作专家',fl[lv],7.0,'var(--good)',fl[lv].toFixed(2)+'×');
+     }
+     function drawPreset(f){
+       bar(95,'流派 ① 投机解码',1.91,7.0,'var(--accent)','1.91× (Flow 无效)');
+       if(f.s>=3)bar(155,'流派 ② KV 冻结',6.48,7.0,'var(--good)','6.48× (核心必做)');
+       if(f.s>=4)bar(215,'流派 ① W4A16 量化',3.75,7.0,'var(--warm)','3.75× (砍大模带宽)');
+     }
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customVal=null;
+function draw(){
+  clear(sv);
+  if(customVal!==null){drawCustom(customVal);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  drawPreset(f);
+}
+function reset(){k=0;customVal=null;draw()}
+function next(){if(customVal!==null){customVal=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('lv').oninput=e=>{ANIM.stop();customVal=+e.target.value;$('lvv').textContent=customVal;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

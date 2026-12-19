@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照：《具身智能与多模态推理引擎》第 19 章 · 常用经典开源推理引擎全景与源码对照的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/19-oss-engines.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照：《具身智能与多模态推理引擎》第 19 章 · 常用经典开源推理引擎全景与源码对照的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/19-oss-engines.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照：《具身智能与多模态推理引擎》第 19 章 · 常用经典开源推理引擎全景与源码对照的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照","url":"https://wikieden.github.io/embodied-inference-engines/animations/19-oss-engines.html","description":"常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照：《具身智能与多模态推理引擎》第 19 章 · 常用经典开源推理引擎全景与源码对照的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：常用经典开源推理引擎生态分层 · 常用经典开源推理引擎全景与源码对照 · 具身智能与多模态推理引擎</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 19 章 · 常用经典开源推理引擎全景：云端服务、端侧编译与底层内核</h1>
+<p class="sub">配套讲义：<a href="../lessons/19-engine-landscape-comparison.html">第 19 章 · 常用经典开源推理引擎全景与源码对照</a>。拆解 9 大开源组件（vLLM / SGLang / TensorRT / llama.cpp / ONNX Runtime / ExecuTorch / MLX / FlashInfer / DeepGEMM）的精准分工。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="tier">自己拖：切换硬件平台（1=云端 2=Thor 3=ARM端侧）</label><input type="range" id="tier" min="1" max="3" step="1" value="2"><span id="tierv">2</span></div>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(360,val/maxV*360));
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(note||(val.toFixed(1)),{x:186+w,y:y+16,class:'m'},sv);
+}
+const ST=[
+       {cap:'① 云端高并发大脑：vLLM / vLLM-Omni + SGLang + FlashInfer / DeepGEMM',s:0},
+       {cap:'② 机载 NVIDIA 板卡（Thor/Orin）：TensorRT + CUDA Graph + CV-CUDA',s:1},
+       {cap:'③ 跨平台 / 非 NVIDIA 端侧（ARM/手机/苹果）：ONNX Runtime / ExecuTorch / MLX / llama.cpp',s:2},
+       {cap:'④ 底层内核三剑客：FlashAttention + FlashInfer + Marlin/DeepGEMM',s:3},
+       {cap:'⑤ 结论：没有万能引擎，按硬件与负载拼出最优三层组合拳',s:4}
+     ];
+     function drawCustom(t){
+       const names=['','云端多卡集群 (H100/B200)','机载 NVIDIA (Jetson Thor/Orin)','跨平台端侧 (ARM / NPU / Mac)'];
+       const rec=['','SGLang / vLLM-Omni + FlashInfer + DeepGEMM FP8','TensorRT + CUDA Graph + CV-CUDA + FP8 白名单','ONNX Runtime / ExecuTorch / llama.cpp / MLX'];
+       txt(`目标硬件：${names[t]}`,{x:340,y:45,'text-anchor':'middle',class:'cap'},sv);
+       el('rect',{x:60,y:115,width:560,height:70,rx:10,fill:'var(--accent-bg)',stroke:'var(--accent)','stroke-width':2},sv);
+       txt('推荐开源引擎组合：',{x:340,y:140,'text-anchor':'middle',class:'m'},sv);
+       txt(rec[t],{x:340,y:166,'text-anchor':'middle',class:'big'},sv);
+     }
+     function drawPreset(f){
+       const rows=[['服务调度层','vLLM / SGLang / LeRobot + RTC','var(--accent)'],['图编译层','TensorRT / ONNX Runtime / ExecuTorch / MLX','var(--good)'],['算子内核层','FlashInfer / DeepGEMM / Marlin / CV-CUDA','var(--warm)']];
+       rows.forEach((r,i)=>{
+         el('rect',{x:70,y:85+i*70,width:540,height:48,rx:8,fill:r[2],opacity:.2,stroke:r[2],'stroke-width':1.6},sv);
+         txt(r[0]+'：'+r[1],{x:340,y:114+i*70,'text-anchor':'middle',class:'big'},sv);
+       });
+     }
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customVal=null;
+function draw(){
+  clear(sv);
+  if(customVal!==null){drawCustom(customVal);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  drawPreset(f);
+}
+function reset(){k=0;customVal=null;draw()}
+function next(){if(customVal!==null){customVal=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('tier').oninput=e=>{ANIM.stop();customVal=+e.target.value;$('tierv').textContent=customVal;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

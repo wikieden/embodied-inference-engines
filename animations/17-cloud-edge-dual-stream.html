@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信：《具身智能与多模态推理引擎》第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/17-cloud-edge-dual-stream.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信：《具身智能与多模态推理引擎》第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/17-cloud-edge-dual-stream.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信：《具身智能与多模态推理引擎》第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信","url":"https://wikieden.github.io/embodied-inference-engines/animations/17-cloud-edge-dual-stream.html","description":"端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信：《具身智能与多模态推理引擎》第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：端云协同双流与断网看门狗 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信 · 具身智能与多模态推理引擎</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 17 章 · 端云协同架构：公有云 vs 局域网边缘 vs 本地兜底</h1>
+<p class="sub">配套讲义：<a href="../lessons/17-cloud-edge-engine.html">第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信</a>。对比三种端云路线的均值与 p99 尾延迟；拖动网络抖动 RTT 看何时触发 300 ms 断网看门狗。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="rtt">自己拖：网络往返延迟 RTT（ms）</label><input type="range" id="rtt" min="2" max="500" step="10" value="70"><span id="rttv">70</span></div>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(360,val/maxV*360));
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(note||(val.toFixed(1)),{x:186+w,y:y+16,class:'m'},sv);
+}
+const ST=[
+       {cap:'① 公有云 Split VLA：云端 160 + RTT 70 + 端侧 20 = 250 ms（p99 达 900 ms）',s:0},
+       {cap:'② 局域网 Edge Server（桌边 5090）：35 + 3 + 20 = 58 ms（p99 仅 75 ms）',s:1},
+       {cap:'③ 全端侧兜底小模型（Jetson Thor）：85 + 0 + 20 = 105 ms（断网零影响）',s:2},
+       {cap:'④ 断网看门狗：300 ms 无云端心跳，自动无缝切本地 3B 兜底策略',s:3},
+       {cap:'⑤ 生产最优解：局域网边缘大底座 + 端侧小模型热备兜底',s:4}
+     ];
+     function drawCustom(rtt){
+       const e2e=160+rtt+20;
+       txt(`云端 160 ms + 网络 RTT ${rtt} ms + 端侧 20 ms = ${e2e} ms`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+       bar(100,'当前云边总延迟',Math.min(e2e,700),700,rtt>300?'var(--bad)':'var(--accent)',`${e2e} ms`);
+       bar(165,'局域网 Edge Server',58,700,'var(--good)','58 ms');
+       txt(rtt>300?'🚨 心跳超 300 ms！看门狗已切回本地 3B 兜底策略！':'✓ 云边链路健康',{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+     }
+     function drawPreset(f){
+       bar(85,'公有云 p99',900,950,'var(--bad)','900 ms');
+       if(f.s>=1)bar(140,'局域网 Edge p99',75,950,'var(--good)','75 ms');
+       if(f.s>=2)bar(195,'全端侧 Thor p99',115,950,'var(--accent)','115 ms（离线稳）');
+     }
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customVal=null;
+function draw(){
+  clear(sv);
+  if(customVal!==null){drawCustom(customVal);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  drawPreset(f);
+}
+function reset(){k=0;customVal=null;draw()}
+function next(){if(customVal!==null){customVal=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('rtt').oninput=e=>{ANIM.stop();customVal=+e.target.value;$('rttv').textContent=customVal;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>
