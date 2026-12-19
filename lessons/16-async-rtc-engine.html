@@ -191,6 +191,7 @@ class AsyncActionExecutor:
 <h3 id="rtc-240-ms">动画演示：异步 RTC 流水线与 240 ms 抗抖动余量</h3>
 <p><img alt="异步推理与 RTC 平滑衔接" src="../animations/16-async-rtc-pipeline.gif" /></p>
 <p>可交互版：<a href="../animations/16-async-rtc-pipeline.html">animations/16-async-rtc-pipeline.html</a>（拖动<strong>端到端延迟 L（40–460 ms）</strong>，实时看安全余量何时跌破 0 导致断粮）</p>
+<p><strong>怎么看</strong>：1. 前三步拆解 50 步视野的过期步、重规划间隔与 240 ms 抗抖动余量；2. 拖动延迟 L 滑块，观察延迟突破 400 ms 时视野余量归零触发断粮告警。</p>
 <hr />
 <h2 id="_2">练习与作答记录</h2>
 <p><strong>题 1</strong>（第一步 · 极限延迟）：在 <span class="arithmatex">\(H = 50, R = 25, M = 5, f = 50\text{ Hz}\)</span> 下，系统能容忍的极限单次 p99 延迟是多少毫秒？如果想把抗抖动余量再提高 200 ms，可以把重规划间隔 <span class="arithmatex">\(R\)</span> 从 25 步调成多少步？</p>
@@ -240,10 +241,59 @@ class AsyncActionExecutor:
 </tr>
 </tbody>
 </table>
-<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>离散实时缓冲不等式</strong>：为保证异步动作队列永不枯竭，预测视野必须同时覆盖观测到执行间的延迟步数、两次重规划间隔与接缝过渡步数。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(H \ge d + R + M\)</span></td>
+<td>异步动作块永不断粮的视野铁律</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(a_{\text{exec}}[k] = (1-w_k)a_{\text{old}}[k] + w_k a_{\text{new}}[d+k]\)</span></td>
+<td>交接区 <span class="arithmatex">\(M\)</span> 步线性平滑公式</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
 <blockquote>
 <p>代码在 <code>inference-engines/solutions/chapter-code/ch16_async_rtc_engine.py</code>，测试在 <code>tests/test_ch15_23.py</code>，notebook 在 <code>notebooks/ch16_async_rtc_engine.ipynb</code>。</p>
-</blockquote><nav class="pager"><a href="15-dual-system-scheduling.html">← 第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="17-cloud-edge-engine.html">第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信 →</a></nav>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一步 · 视野余量</td>
+<td><span class="arithmatex">\(50 - (8+25+5)\)</span></td>
+<td><code>async_horizon_budget()</code></td>
+<td>剩 <code>12</code> 步（<code>240 ms</code> 抗抖动余量）</td>
+</tr>
+<tr>
+<td>第二步 · 接缝平滑</td>
+<td><span class="arithmatex">\(0.25 \times 12\)</span></td>
+<td><code>blend_seam_jump()</code></td>
+<td><code>12.0 → 3.0 mm</code>（尖峰降 <code>75%</code>）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：把 <code>latency_ms</code> 调到 <code>360.0</code>，验证余量还剩多少毫秒。</p><nav class="pager"><a href="15-dual-system-scheduling.html">← 第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="17-cloud-edge-engine.html">第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信 →</a></nav>
 </main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:16-async-rtc-engine">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
 <div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
 <footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>

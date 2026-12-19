@@ -203,6 +203,7 @@ trtexec --onnx=person_safety_det.onnx \
 <h3 id="268-ms-134-ms-14-gb">动画演示：多服务抢卡治理（268 ms → 134 ms，省 14 GB）</h3>
 <p><img alt="多服务共存与异构算力调度" src="../animations/24-multi-service-gpu-npu.gif" /></p>
 <p>可交互版：<a href="../animations/24-multi-service-gpu-npu.html">animations/24-multi-service-gpu-npu.html</a>（拖动<strong>非核心服务卸载比例 0%–100%</strong>，实时看主 GPU 显存与 GR00T 2 p99 延迟变化）</p>
+<p><strong>怎么看</strong>：1. 观察从 268 ms 抢卡惨案一步步通过 NITROS、DLA/NPU 卸载与 MPS 隔离压回 134 ms；2. 拖动卸载比例滑块，实时观察主 GPU 内存与 p99 联动下降。</p>
 <hr />
 <h2 id="_2">练习与作答记录</h2>
 <p><strong>题 1</strong>（第一步 · Context 显存账）：一台 64 GB 的 Jetson AGX Orin 上，工程师把 6 个小感知节点分别写成 6 个独立 Python ROS 2 进程，每个 CUDA Context 吃掉 0.7 GB。仅合并进同一个 Isaac ROS NITROS 容器（共用 1 个 Context），光 Context 就能白省下多少 GB 统一内存？还额外消灭了什么耗时？</p>
@@ -254,14 +255,63 @@ trtexec --onnx=person_safety_det.onnx \
 </tr>
 </tbody>
 </table>
-<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>进程上下文线性开销与总线剪刀差</strong>：多进程显存底噪随进程数 <span class="arithmatex">\(k\)</span> 线性增长 <span class="arithmatex">\(k\cdot M_{\text{ctx}}\)</span>；跨芯片信息瓶颈压缩比等于原始像素流带宽除以结构化语义带宽。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(M_{\text{ctx\_total}} = k \cdot M_{\text{ctx}}\)</span></td>
+<td><span class="arithmatex">\(k\)</span> 个独立 CUDA 进程的隐性上下文显存开销</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\text{Ratio} = B_{\text{raw\_rgb}} / B_{\text{struct}}\)</span></td>
+<td>跨板传原图 vs 传结构化语义的带宽比（&gt; 9,000×）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
 <blockquote>
 <p>代码在 <code>inference-engines/solutions/chapter-code/ch24_multi_service_gpu_npu.py</code>，测试在 <code>tests/test_ch24.py</code>，notebook 在 <code>notebooks/ch24_multi_service_gpu_npu.ipynb</code>。</p>
 <p><code>bash  
 cd inference-engines/solutions/chapter-code  
 uv run python ch24_multi_service_gpu_npu.py  
 uv run pytest tests/test_ch24.py</code></p>
-</blockquote><nav class="pager"><a href="23-paradigm-diff-wam-vs-edge.html">← 第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="25-ideal-embodied-engine-rfc.html">第 25 章 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型） →</a></nav>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一步 · 显存账</td>
+<td><code>49.5 → 35.5 GB</code></td>
+<td><code>multi_service_memory_budget_gb()</code></td>
+<td>省下 <code>14.0 GB</code> 主 GPU 内存</td>
+</tr>
+<tr>
+<td>第三步 · 跨板带宽</td>
+<td><code>82.8</code> vs <code>&lt;0.01 MB/s</code></td>
+<td><code>cross_chip_bandwidth_mbs()</code></td>
+<td>轻 <code>9,000+×</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：把 <code>num_cuda_procs</code> 改成 <code>12</code>（复杂人形机器人），算算未合并前 Context 吃掉多少 GB。</p><nav class="pager"><a href="23-paradigm-diff-wam-vs-edge.html">← 第 23 章 · 不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="25-ideal-embodied-engine-rfc.html">第 25 章 · 终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型） →</a></nav>
 </main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:24-multi-service-gpu-npu-scheduling">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
 <div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
 <footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>

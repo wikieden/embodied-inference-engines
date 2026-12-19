@@ -286,14 +286,63 @@ def layerwise_sensitivity_scan(model, calib_robot_obs, quantize_layer_fn, tol_co
 </tr>
 </tbody>
 </table>
-<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>量化误差界与通道均衡</strong>：均匀对称量化最大截断误差为 <span class="arithmatex">\(\Delta/2 = \max(|X|)/(2\cdot 127)\)</span>；通过可逆对角变换 <span class="arithmatex">\(X\text{diag}(s)^{-1}\cdot \text{diag}(s)W\)</span> 均衡激活与权重动态范围，可在零数学改变下最小化联合量化误差。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\Delta = \max(</td>
+<td>X</td>
+</tr>
+<tr>
+<td>$s_j = \max(</td>
+<td>X_j</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
 <blockquote>
 <p>代码在 <code>inference-engines/solutions/chapter-code/ch12_operator_precision_and_quant_kernels.py</code>，测试在 <code>tests/test_ch09_14.py</code>，notebook 在 <code>notebooks/ch12_operator_precision_and_quant_kernels.ipynb</code>。</p>
 <p><code>bash  
 cd inference-engines/solutions/chapter-code  
 uv run python ch12_operator_precision_and_quant_kernels.py  
 uv run pytest tests/test_ch09_14.py -k ch12</code></p>
-</blockquote><nav class="pager"><a href="11-diffusion-flow-acceleration.html">← 第 11 章 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="13-posttrain-infer-mismatch-and-badcases.html">第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 →</a></nav>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一步 · 融合核</td>
+<td>15 GB vs 3.05 GB</td>
+<td><code>quant_kernel_decode_ms()</code></td>
+<td>Naive INT8 <code>75 ms</code> vs Fused W8 <code>15.25 ms</code></td>
+</tr>
+<tr>
+<td>第二步 · 异常值</td>
+<td><span class="arithmatex">\(\Delta = 0.504 \to 0.089\)</span></td>
+<td><code>smoothquant_outlier_demo()</code></td>
+<td>相对误差 <code>16.0% → &lt;3%</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：把 <code>alpha</code> 分别改成 <code>0.25</code> 和 <code>0.75</code>，观察激活峰值和权重放大的权衡。</p><nav class="pager"><a href="11-diffusion-flow-acceleration.html">← 第 11 章 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="13-posttrain-infer-mismatch-and-badcases.html">第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 →</a></nav>
 </main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:12-operator-precision-and-quant-kernels">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
 <div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
 <footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>

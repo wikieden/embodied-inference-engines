@@ -161,11 +161,32 @@ jupyter lab ch18_world_model_realtime_engine.ipynb</code></pre><p>也可以下�
 <hr />
 <h3 id="cp-ring-attention2026-12-18">第三步：超长视频与多卡并行——序列并行（CP / Ring Attention）（2026-12-18）</h3>
 <p>当高分辨率 WAM 单帧潜空间超过 8,000 Token、单卡算力吃紧时，在多卡边缘服务器上开启 <strong>Context Parallelism（上下文/序列并行，如 Ulysses / Ring Attention）</strong>：把空间潜块均匀切给 2–4 张卡并行算 DiT，只在 Attention 层做一次极轻的 All-to-All 通信，把单帧去噪线性砍半。</p>
+<p><strong>场景代码</strong>（流式 WAM 的“Attention Sink + 环形滚动 KV Cache + 真机旁路跳过 VAE Decoder”核心骨架）：</p>
+<pre><code class="language-python">import torch
+
+class RollingWamEngine:
+    def __init__(self, dit, vae_decoder, sink_tokens: int = 1024, win_tokens: int = 3072):
+        self.dit, self.vae = dit, vae_decoder
+        self.sink_n, self.win_n = sink_tokens, win_tokens
+        self.ring_ptr = 0
+        self.kv_buf = None                                 # 预分配静态 [sink + win] 显存槽
+
+    @torch.inference_mode()
+    def step(self, cur_latent, action_cond, decode_pixels: bool = False):
+        # 1. 原地环形覆写最新潜帧 KV（永远保留前 sink_n 锚帧，显存恒定 O(1)）
+        slot = self.sink_n + (self.ring_ptr % self.win_n)
+        pred_latent, action = self.dit.denoise_with_ring_kv(cur_latent, action_cond, self.kv_buf, slot)
+        self.ring_ptr += cur_latent.shape[1]
+        # 2. 真机控制部署时 decode_pixels=False，直接旁路跳过 45 ms Causal VAE 解码！
+        rgb_frame = self.vae.decode_tiled(pred_latent) if decode_pixels else None
+        return action, rgb_frame
+</code></pre>
 <p><strong>一句话</strong>：WAM 实时推理引擎的三根支柱是——滚动 KV 锁死长程显存、视频编码后台预取、以及分块并行/旁路跳过 Causal VAE。</p>
 <hr />
 <h3 id="kv-causal-vae">动画演示：滚动 KV 窗口与 Causal VAE 分块提速</h3>
 <p><img alt="视频世界模型 WAM 实时推理" src="../animations/18-wam-realtime.gif" /></p>
 <p>可交互版：<a href="../animations/18-wam-realtime.html">animations/18-wam-realtime.html</a>（拖动<strong>连续运行时间（4–100 秒）</strong>，对比全历史累积与滚动 KV 窗口的算力倍数）</p>
+<p><strong>怎么看</strong>：1. 对比原始 WAM（VAE 占 37.5%）与分块并行解码的帧率提升；2. 拖动连续运行秒数，直观感受全历史累积 625× 算力爆炸与滚动 KV 恒定 1× 的天壤之别。</p>
 <hr />
 <h2 id="_2">练习与作答记录</h2>
 <p><strong>题 1</strong>（第一步 · Attention Sink）：在滑动窗口滚动 KV Cache 里，为什么不能把最早的第 0 帧直接丢掉，而要专门留着当 Attention Sink？</p>
@@ -215,10 +236,53 @@ jupyter lab ch18_world_model_realtime_engine.ipynb</code></pre><p>也可以下�
 </tr>
 </tbody>
 </table>
-<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>二次复杂度截断</strong>：将长程历史长度从线性增长 <span class="arithmatex">\(T\)</span> 截断为常数窗口 <span class="arithmatex">\(W + S_{\text{sink}}\)</span>，使注意力复杂度从 <span class="arithmatex">\(O(T^2)\)</span> 降至 <span class="arithmatex">\(O(1)\)</span>。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\text{FPS} = 1000 / (T_{\text{DiT}} + T_{\text{VAE}})\)</span></td>
+<td>视频 WAM 端到端交互帧率</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\text{Mult} = (T_{\text{run}} / T_{\text{win}})^2\)</span></td>
+<td>全历史相对滚动窗口的注意力算力倍数</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
 <blockquote>
 <p>代码在 <code>inference-engines/solutions/chapter-code/ch18_world_model_realtime_engine.py</code>，测试在 <code>tests/test_ch15_23.py</code>，notebook 在 <code>notebooks/ch18_world_model_realtime_engine.ipynb</code>。</p>
-</blockquote><nav class="pager"><a href="17-cloud-edge-engine.html">← 第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="19-engine-landscape-comparison.html">第 19 章 · 常用经典开源推理引擎全景与源码对照 →</a></nav>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一/二步 · WAM 账</td>
+<td>VAE 占比与 100s 倍数</td>
+<td><code>wam_realtime_budget()</code></td>
+<td>VAE 占 <code>37.5%</code>，<code>8.3 → 10.8 FPS</code>，全历史 <code>625×</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：把 <code>vae_tiled_ms</code> 设为 <code>0.0</code>（真机旁路跳过解码），看纯动作模式帧率能涨到多少。</p><nav class="pager"><a href="17-cloud-edge-engine.html">← 第 17 章 · 端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="19-engine-landscape-comparison.html">第 19 章 · 常用经典开源推理引擎全景与源码对照 →</a></nav>
 </main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:18-world-model-realtime-engine">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
 <div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
 <footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>

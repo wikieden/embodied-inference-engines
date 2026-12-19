@@ -265,14 +265,57 @@ def speculative_verify(draft_ids, q_probs, p_probs):
 </tr>
 </tbody>
 </table>
-<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>截断几何分布期望</strong>：单步独立接受率 <span class="arithmatex">\(\alpha\)</span> 下，连续接受长度加验证奖励词的期望为 <span class="arithmatex">\(\sum_{i=0}^{\gamma} \alpha^i = (1-\alpha^{\gamma+1})/(1-\alpha)\)</span>。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\mathbb{E}[\text{acc}] = (1 - \alpha^{\gamma+1}) / (1 - \alpha)\)</span></td>
+<td>投机解码每轮期望接受 Token 数</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\text{Speedup} = \mathbb{E}[\text{acc}] / (\gamma c + 1)\)</span></td>
+<td>投机解码严格无损净加速比</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
 <blockquote>
 <p>代码在 <code>inference-engines/solutions/chapter-code/ch14_speculative_and_parallel_decoding.py</code>，测试在 <code>tests/test_ch09_14.py</code>，notebook 在 <code>notebooks/ch14_speculative_and_parallel_decoding.ipynb</code>。</p>
 <p><code>bash  
 cd inference-engines/solutions/chapter-code  
 uv run python ch14_speculative_and_parallel_decoding.py  
 uv run pytest tests/test_ch09_14.py -k ch14</code></p>
-</blockquote><nav class="pager"><a href="13-posttrain-infer-mismatch-and-badcases.html">← 第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="15-dual-system-scheduling.html">第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离 →</a></nav>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一步 · 无损提速</td>
+<td><span class="arithmatex">\(3.05 / 1.60\)</span></td>
+<td><code>speculative_decoding_speedup()</code></td>
+<td>接受 <code>3.05</code> 词，净提速 <code>1.91×</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：把 <code>alpha</code> 改成 <code>0.85</code>、<code>gamma</code> 改成 <code>6</code>，看思考链套路固定时加速比能冲到几倍。</p><nav class="pager"><a href="13-posttrain-infer-mismatch-and-badcases.html">← 第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="15-dual-system-scheduling.html">第 15 章 · 高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离 →</a></nav>
 </main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:14-speculative-and-parallel-decoding">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
 <div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
 <footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>

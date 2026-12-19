@@ -196,11 +196,35 @@ jupyter lab ch17_cloud_edge_engine.ipynb</code></pre><p>也可以下载后直接
 <h3 id="300-ms-2026-12-18">第三步：断网看门狗状态机——300 ms 无心跳自动切换本地兜底（2026-12-18）</h3>
 <p><img alt="端云双流看门狗有限状态机" src="../figures/17-failover-fsm.png" />
 <em>图 17-2 · 生产级端云三态机：正常云边协同 ↔ 心跳超时 300 ms 无缝降级本地 3B 小模型 → 极端故障安全阻尼停机。</em></p>
+<p><strong>场景代码</strong>（端侧 50 Hz 控制节点里的“云端异步流 + 300 ms 看门狗热切本地 3B 兜底”状态机）：</p>
+<pre><code class="language-python">import time
+
+class CloudEdgeFailoverController:
+    def __init__(self, local_fallback_policy, watchdog_ms: float = 300.0):
+        self.local_policy = local_fallback_policy
+        self.watchdog_ms = watchdog_ms
+        self.last_cloud_ts = time.monotonic()
+        self.mode = &quot;CLOUD_EDGE&quot;
+
+    def on_cloud_chunk(self, chunk: list[float], exec_buf) -&gt; None:
+        self.last_cloud_ts = time.monotonic()
+        self.mode = &quot;CLOUD_EDGE&quot;
+        exec_buf.push_chunk(chunk, delay_steps=8)          # 云端健康：正常接管
+
+    def step_50hz(self, obs, exec_buf) -&gt; float | None:
+        elapsed_ms = (time.monotonic() - self.last_cloud_ts) * 1000.0
+        if elapsed_ms &gt; self.watchdog_ms:                  # 超过 300 ms 无心跳：立刻降级！
+            self.mode = &quot;LOCAL_FALLBACK&quot;
+            local_chunk = self.local_policy.infer_fast(obs)
+            exec_buf.push_chunk(local_chunk, delay_steps=2)
+        return exec_buf.pop_action_50hz()                  # 极端故障返回 None → 底层阻尼急停
+</code></pre>
 <p><strong>一句话</strong>：生产落地别赌公有云网络不抖动——用“局域网边缘大底座 + 端侧 3B 热备兜底 + 300 ms 看门狗状态机”，才能既拿大模型上限，又保真机安全下限。</p>
 <hr />
 <h3 id="300-ms">动画演示：端云三路线对比与 300 ms 断网看门狗</h3>
 <p><img alt="端云协同双流与断网看门狗" src="../animations/17-cloud-edge-dual-stream.gif" /></p>
 <p>可交互版：<a href="../animations/17-cloud-edge-dual-stream.html">animations/17-cloud-edge-dual-stream.html</a>（拖动<strong>网络 RTT（2–500 ms）</strong>，看超过 300 ms 时看门狗如何触发本地降级）</p>
+<p><strong>怎么看</strong>：1. 对比公有云、局域网 Edge 与全端侧的 p99 尾延迟差距；2. 拖动网络 RTT 滑块，观察超过 300 ms 时看门狗如何立刻切回本地 3B 兜底。</p>
 <hr />
 <h2 id="_2">练习与作答记录</h2>
 <p><strong>题 1</strong>（第一步 · 选型决策）：为什么 Google 推出云端大脑 + 本地小脑的 GR 1.0 之后，紧接着又发布了全本地运行的 Gemini Robotics On-Device？</p>
@@ -250,10 +274,49 @@ jupyter lab ch17_cloud_edge_engine.ipynb</code></pre><p>也可以下载后直接
 </tr>
 </tbody>
 </table>
-<h3 id="_7">代码对照：把本章的数字用代码算一遍</h3>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>串联链路尾延迟叠加</strong>：端云总延迟为云端推理、双向网络传输与端侧解码之和，无线网络的重尾分布导致 p99 远大于均值。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(L_{\text{e2e}} = T_{\text{cloud}} + \text{RTT} + T_{\text{edge}}\)</span></td>
+<td>端云协同端到端延迟</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
 <blockquote>
 <p>代码在 <code>inference-engines/solutions/chapter-code/ch17_cloud_edge_engine.py</code>，测试在 <code>tests/test_ch15_23.py</code>，notebook 在 <code>notebooks/ch17_cloud_edge_engine.ipynb</code>。</p>
-</blockquote><nav class="pager"><a href="16-async-rtc-engine.html">← 第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="18-world-model-realtime-engine.html">第 18 章 · 视频世界模型与 WAM 的实时推理引擎 →</a></nav>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一步 · 三路线</td>
+<td>公云 / 局域网 / 本地</td>
+<td><code>cloud_edge_routes()</code></td>
+<td>均值 <code>250 / 58 / 105 ms</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：在代码里加上无线丢包重传的 200 ms 抖动，比较公云与本地兜底的 p99 差距。</p><nav class="pager"><a href="16-async-rtc-engine.html">← 第 16 章 · 异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="18-world-model-realtime-engine.html">第 18 章 · 视频世界模型与 WAM 的实时推理引擎 →</a></nav>
 </main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:17-cloud-edge-engine">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
 <div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
 <footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
