@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈：《具身智能与多模态推理引擎》第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/01-heterogeneous-graph.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈：《具身智能与多模态推理引擎》第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/01-heterogeneous-graph.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈：《具身智能与多模态推理引擎》第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈","url":"https://wikieden.github.io/embodied-inference-engines/animations/01-heterogeneous-graph.html","description":"具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈：《具身智能与多模态推理引擎》第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"具身 VLA 三段异构子图与推理引擎加速 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：具身 VLA 三段异构子图与推理引擎加速</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 01 章 · 具身 VLA 三段异构子图：为什么必须上推理引擎</h1>
+<p class="sub">配套讲义：<a href="../lessons/01-why-multimodal-engine.html">第 1 章 · 为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a>。演示三段异构子图（ViT → VLM Prefill → Action Expert 10 步 ODE）的瓶颈差异，以及 GR00T 2 Turbo 在 Jetson Thor 上从 720 ms 压到 124 ms 的逐层加速过程。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 370"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="bw">自己拖：机载显存带宽（GB/s）</label><input type="range" id="bw" min="80" max="600" step="20" value="200"><span id="bwv">200</span></div>
+<p class="note">看点：① ViT 与 VLM Prefill 是算力主导，动作专家 10 步 ODE 是带宽主导；② 未优化的 Eager 执行存在大量碎 Kernel 和重复计算；③ 推理引擎逐层优化（复算消除 → TensorRT 融合 → CUDA Graph → FP8 → 去噪步数）把 Thor 延迟从 720 ms 压到 124 ms。拖动带宽滑块，观察第三段动作专家耗时如何剧烈变化而前两段几乎不动。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 视觉编码 ViT：3 路相机 768 Token，固定形状、算力主导（6.14 ms）',s:0},
+  {cap:'② VLM Prefill：800 Token 过 3B 主干算 1 次并冻结 KV，算力主导（48.0 ms）',s:1},
+  {cap:'③ 动作专家 10 步 ODE：每步重读 0.3B 权重，带宽主导（30.0 ms vs 算力 3.0 ms）',s:2},
+  {cap:'④ Eager 现实：GR00T 2 在 Thor 上原始 BF16 高达 720.4 ms（远超下限）',s:3},
+  {cap:'⑤ 推理引擎逐层压缩：TensorRT + CUDA Graph + FP8 + 少步 → 124.0 ms（快 5.8×）',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customBw=null;
+
+function barRow(y,label,ms,maxMs,col,note){
+  txt(label,{x:142,y:y+15,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(4,Math.min(410,ms/maxMs*410));
+  el('rect',{x:150,y:y,width:w,height:22,rx:4,fill:col,opacity:.88},sv);
+  txt(ms.toFixed(1)+' ms'+(note?' · '+note:''),{x:156+w,y:y+15,class:'m'},sv);
+}
+
+function drawCustom(bw){
+  const tViT=Math.max(6.14, 0.8/bw*1000);
+  const tVLM=Math.max(48.0, 6.0/bw*1000);
+  const tActMem=6.0/bw*1000;
+  const tAct=Math.max(3.0, tActMem);
+  const total=tViT+tVLM+tAct;
+  txt(`带宽 = ${bw} GB/s 时，三段理论下限合计 ${total.toFixed(1)} ms`,{x:340,y:28,'text-anchor':'middle',class:'cap'},sv);
+  txt('拖动滑块看“带宽主导”的动作专家如何左右总延迟（算力固定 100 TFLOPS）',{x:340,y:52,'text-anchor':'middle',class:'m'},sv);
+  barRow(95,'① ViT 视觉编码',tViT,100,'var(--accent)',tViT<=6.15?'算力卡住':'带宽卡住');
+  barRow(145,'② VLM Prefill',tVLM,100,'var(--warm)',tVLM<=48.01?'算力卡住':'带宽卡住');
+  barRow(195,'③ 动作专家×10步',tAct,100,'var(--bad)',tActMem>3.0?'带宽卡住（读权重）':'算力卡住');
+  el('line',{x1:150,y1:242,x2:630,y2:242,stroke:'var(--muted)','stroke-dasharray':'4 3'},sv);
+  barRow(262,'三段理论合计',total,160,'var(--good)',`理论最高 ${(1000/total).toFixed(1)} Hz`);
+  txt(`对比：动作专家占比 ${(tAct/total*100).toFixed(1)}%（带宽翻倍，它直接砍半；前两段几乎不变）`,{x:340,y:332,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customBw!==null){drawCustom(customBw);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:28,'text-anchor':'middle',class:'cap'},sv);
+  if(f.s<=2){
+    txt('简化机载芯片（100 TFLOPS / 200 GB/s）三段理论下限对比',{x:340,y:54,'text-anchor':'middle',class:'m'},sv);
+    if(f.s>=0)barRow(95,'① ViT 视觉编码',6.14,80,'var(--accent)','算力 6.14 > 访存 4.00');
+    if(f.s>=1)barRow(150,'② VLM Prefill',48.0,80,'var(--warm)','算力 48.0 > 访存 30.0');
+    if(f.s>=2){
+      barRow(205,'③ 动作专家×10步',30.0,80,'var(--bad)','访存 30.0 >> 算力 3.0');
+      el('line',{x1:150,y1:252,x2:630,y2:252,stroke:'var(--muted)','stroke-dasharray':'4 3'},sv);
+      barRow(272,'三段理论合计',84.14,120,'var(--good)','前两段看算力，第三段看带宽');
+    }
+  } else {
+    txt('GR00T 2 Turbo 在 Jetson Thor (120 W) 上的真实逐层优化（白皮书 Fig. 19）',{x:340,y:54,'text-anchor':'middle',class:'m'},sv);
+    barRow(85,'Baseline Eager',720.4,780,'var(--bad)','原始 PyTorch BF16');
+    if(f.s>=4){
+      barRow(132,'+ Runtime 复算消除',614.5,780,'var(--warm)','−105.9 ms');
+      barRow(179,'+ TensorRT 编译',256.1,780,'var(--accent)','−358.4 ms（最大单笔）');
+      barRow(226,'+ CUDA Graph',254.0,780,'var(--purple)','−2.1 ms（5090 省更多）');
+      barRow(273,'+ FP8 混合精度',182.2,780,'var(--warm)','−71.8 ms');
+      barRow(320,'+ 少步去噪 1v2a',124.0,780,'var(--good)','总计提速 5.81×');
+    } else {
+      txt('为什么比理论下限慢 5–7 倍？碎 Kernel 发令墙 + 重复计算 + 未融合显存搬运',{x:340,y:190,'text-anchor':'middle',class:'big'},sv);
+      txt('下一步看推理引擎怎么一层一层把 720 ms 压到 124 ms →',{x:340,y:228,'text-anchor':'middle',class:'m'},sv);
+    }
+  }
+}
+
+function reset(){k=0;customBw=null;draw()}
+function next(){if(customBw!==null){customBw=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('bw').oninput=e=>{ANIM.stop();customBw=+e.target.value;$('bwv').textContent=customBw;draw()};
+setupPlayer({captureSeed:1,reset,next},1800);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

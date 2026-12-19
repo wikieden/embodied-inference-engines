@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核：《具身智能与多模态推理引擎》第 12 章 · 算子精度优化与混合精度量化内核的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/12-quant-kernels.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核：《具身智能与多模态推理引擎》第 12 章 · 算子精度优化与混合精度量化内核的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/12-quant-kernels.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核：《具身智能与多模态推理引擎》第 12 章 · 算子精度优化与混合精度量化内核的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核","url":"https://wikieden.github.io/embodied-inference-engines/animations/12-quant-kernels.html","description":"Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核：《具身智能与多模态推理引擎》第 12 章 · 算子精度优化与混合精度量化内核的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：Naive INT8 vs 寄存器融合反量化内核 · 算子精度优化与混合精度量化内核</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 12 章 · 量化内核真相：为什么 Naive INT8 反而比 FP16 慢 2.5 倍</h1>
+<p class="sub">配套讲义：<a href="../lessons/12-operator-precision-and-quant-kernels.html">第 12 章 · 算子精度优化与混合精度量化内核</a>。3B 模型单步 Decode @ 200 GB/s；拖动异常值峰值看 SmoothQuant 如何挽救正常通道精度。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="out">自己拖：激活异常值峰值（正常=2.0）</label><input type="range" id="out" min="4" max="128" step="4" value="64"><span id="outv">64</span></div>
+<p class="note">看点：① Naive INT8 先读 3 GB → 反量化写回 6 GB FP16 → GEMM 再读 6 GB，总搬运 15 GB（75 ms），反比 FP16（30 ms）慢 2.5×；② Marlin/DeepGEMM 寄存器内边解包边乘加，W8A16 仅 15.25 ms（2×）、W4A16 仅 8.0 ms（3.75×）。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① FP16 基线：3B 权重 = 6.0 GB ÷ 200 GB/s = 30.0 ms',s:0},
+  {cap:'② Naive INT8 翻车：读 3 GB + 写回 6 GB + 再读 6 GB = 15 GB → 75.0 ms（慢 2.5×!）',s:1},
+  {cap:'③ Fused FP8 / W8A16：寄存器内融合反量化，只读 3.05 GB → 15.25 ms（快 1.97×）',s:2},
+  {cap:'④ Fused W4A16 (Marlin)：只读 1.60 GB → 8.00 ms（快 3.75×！）',s:3},
+  {cap:'⑤ SmoothQuant 治异常值：峰值 64 → 11.3，量化步长缩窄 5.66×！',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customOut=null;
+
+function bar(y,lbl,ms,maxMs,col,note){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(370,ms/maxMs*370));
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(ms.toFixed(2)+' ms'+(note?' · '+note:''),{x:185+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(peak){
+  const rawStep=peak/127;
+  const s=Math.sqrt(peak/2.0);
+  const smoothPeak=peak/s;
+  const smoothStep=smoothPeak/127;
+  txt(`异常值峰值 = ${peak}（正常通道 = 2.0），SmoothQuant 迁徙因子 s = ${s.toFixed(2)}`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar(100,'平滑前 INT8 步长 Δ',rawStep,1.1,'var(--bad)','正常值被粗暴四舍五入');
+  bar(165,'SmoothQuant 后步长 Δ',smoothStep,1.1,'var(--good)',`缩窄 ${s.toFixed(2)}×`);
+  txt(`激活峰值从 ${peak.toFixed(1)} 压到 ${smoothPeak.toFixed(2)}，权重侧仅温和放大 ${s.toFixed(2)}×`,{x:340,y:258,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customOut!==null){drawCustom(customOut);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  bar(85,'① FP16 基线',30.0,80,'var(--muted)','读 6.0 GB');
+  if(f.s>=1)bar(135,'② Naive INT8',75.0,80,'var(--bad)','搬 15.0 GB（慢 2.5×）');
+  if(f.s>=2)bar(185,'③ Fused FP8/W8',15.25,80,'var(--accent)','快 1.97×');
+  if(f.s>=3)bar(235,'④ Fused W4A16',8.00,80,'var(--good)','快 3.75×');
+  if(f.s>=4)txt('结论：没有寄存器融合反量化的低精度就是负优化！',{x:340,y:302,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customOut=null;draw()}
+function next(){if(customOut!==null){customOut=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('out').oninput=e=>{ANIM.stop();customOut=+e.target.value;$('outv').textContent=customOut;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

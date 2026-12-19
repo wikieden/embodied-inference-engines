@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎：《具身智能与多模态推理引擎》第 5 章 · 多路相机预处理与 ViT 视觉编码引擎的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/05-vision-pipeline.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎：《具身智能与多模态推理引擎》第 5 章 · 多路相机预处理与 ViT 视觉编码引擎的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/05-vision-pipeline.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎：《具身智能与多模态推理引擎》第 5 章 · 多路相机预处理与 ViT 视觉编码引擎的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎","url":"https://wikieden.github.io/embodied-inference-engines/animations/05-vision-pipeline.html","description":"多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎：《具身智能与多模态推理引擎》第 5 章 · 多路相机预处理与 ViT 视觉编码引擎的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：多路相机 GPU 零拷贝预处理与 ViT 批处理 · 多路相机预处理与 ViT 视觉编码引擎</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 05 章 · 多路相机预处理：为什么不能在 CPU 里用 PIL 串行处理</h1>
+<p class="sub">配套讲义：<a href="../lessons/05-vision-encoder-pipeline.html">第 5 章 · 多路相机预处理与 ViT 视觉编码引擎</a>。3 路 640×480 RGB 相机（2.76 MB/帧），拖动相机路数 N 对比 CPU 串行预处理与 GPU 融合预处理耗时。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="nc">自己拖：相机路数 N</label><input type="range" id="nc" min="1" max="6" step="1" value="3"><span id="ncv">3</span></div>
+<p class="note">看点：① 3 路相机在 CPU 里逐路 Resize + Normalize + 转 CHW 要花 9.6 ms（快占掉半个 50 Hz 控制周期）；② 改用 Pinned Memory H2D + GPU 融合预处理 Kernel 只需 0.63 ms（提速 15.2×），随后合并为 Batch=N 一次送入 ViT。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 3 路相机 640×480 RGB 采集：每帧原始数据 2.76 MB',s:0},
+  {cap:'② CPU 串行预处理（PIL/OpenCV）：3 × 3.2 ms = 9.60 ms，严重拖慢闭环',s:1},
+  {cap:'③ 改用 Pinned Memory 直接 H2D：2.76 MB ÷ 10 GB/s = 0.28 ms',s:2},
+  {cap:'④ GPU 融合 Kernel 并发做 Resize + Normalize + CHW：0.35 ms',s:3},
+  {cap:'⑤ 合计 0.63 ms（快 15.2×），打包成 Batch=3 一次性送进 ViT！',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customN=null;
+
+function bar(y,lbl,ms,maxMs,col){
+  txt(lbl,{x:165,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(6,Math.min(370,ms/maxMs*370));
+  el('rect',{x:175,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(ms.toFixed(2)+' ms',{x:182+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(n){
+  const cpu=n*3.2;
+  const h2d=n*0.9216/10;
+  const gpu=h2d+0.20+n*0.05;
+  txt(`${n} 路 640×480 RGB 相机预处理耗时对比（${(n*0.9216).toFixed(2)} MB/帧）`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar(105,'CPU 串行预处理',cpu,20,'var(--bad)');
+  bar(165,'Pinned H2D + GPU 融合',gpu,20,'var(--good)');
+  txt(`预处理提速：${(cpu/gpu).toFixed(1)}×（${n} 路合并为 Batch=${n}，共 ${n*256} 视觉 Token）`,{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customN!==null){drawCustom(customN);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  if(f.s>=1)bar(100,'CPU 串行 ×3 路',9.60,11,'var(--bad)');
+  if(f.s>=2)bar(160,'Pinned H2D 拷贝',0.28,11,'var(--warm)');
+  if(f.s>=3)bar(215,'GPU 融合预处理合计',0.63,11,'var(--good)');
+  if(f.s>=4)txt('9.60 ms → 0.63 ms（提速 15.2×），随后 [3, 3, 224, 224] 一次进 ViT',{x:340,y:290,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customN=null;draw()}
+function next(){if(customN!==null){customN=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('nc').oninput=e=>{ANIM.stop();customN=+e.target.value;$('ncv').textContent=customN;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

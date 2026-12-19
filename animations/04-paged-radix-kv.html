@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention：《具身智能与多模态推理引擎》第 4 章 · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention的可交互动画…">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/04-paged-radix-kv.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention · 具身智能与多模态推理引擎">
+<meta property="og:description" content="PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention：《具身智能与多模态推理引擎》第 4 章 · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention的可交互动画…">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/04-paged-radix-kv.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention：《具身智能与多模态推理引擎》第 4 章 · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention的可交互动画…">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention","url":"https://wikieden.github.io/embodied-inference-engines/animations/04-paged-radix-kv.html","description":"PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention：《具身智能与多模态推理引擎》第 4 章 · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"PagedAttention 分页块表与 RadixAttention · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：PagedAttention 分页块表与 RadixAttention</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 04 章 · PagedAttention 与 RadixAttention：砍掉 73% 碎片与 75% 重复 Prefill</h1>
+<p class="sub">配套讲义：<a href="../lessons/04-llm-engine-core.html">第 4 章 · LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a>。拖动实际序列长度，观察传统连续预分配（按 2048 留槽）与分页块表（block=16）的浪费率差距。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="seq">自己拖：实际序列长度（Token）</label><input type="range" id="seq" min="100" max="1800" step="20" value="520"><span id="seqv">520</span></div>
+<p class="note">看点：① 传统连续预分配按 max_len=2048 占坑，实际 520 Token 浪费 74.6% 显存；② PagedAttention 按 16 Token/块动态分配，仅浪费最后一块尾巴（1.5%）；③ RadixAttention 用前缀树复用 600 Token 系统提示词，单轮 Prefill 省 75%。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 传统连续预分配：不知道请求有多长，只能按 max_len=2048 占满',s:0},
+  {cap:'② 实际只用了 520 Token：剩下 1528 个槽位全浪费（74.6% 显存碎片！）',s:1},
+  {cap:'③ PagedAttention：切 16 Token 一块，按需领 33 块（528 槽），浪费仅 1.5%',s:2},
+  {cap:'④ RadixAttention：把固定 600 Token 前缀挂进前缀树，多轮直接命中免算',s:3},
+  {cap:'⑤ 具身多轮循环：总 800 Token 只算新增 200 Token，Prefill 算力省 75%！',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customSeq=null;
+
+function bar2(y,lbl,used,total,maxVal,col){
+  txt(lbl,{x:148,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const wu=used/maxVal*380, wt=total/maxVal*380;
+  el('rect',{x:158,y,width:wt,height:24,rx:4,fill:'var(--bad)',opacity:.32,stroke:'var(--bad)'},sv);
+  el('rect',{x:158,y,width:wu,height:24,rx:4,fill:col,opacity:.9},sv);
+  const waste=((total-used)/total*100).toFixed(1);
+  txt(`浪费 ${waste}%`,{x:166+wt,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(seq){
+  const blocks=Math.ceil(seq/16), paged=blocks*16;
+  txt(`实际序列 = ${seq} Token（max_len = 2048，块大小 = 16）`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar2(100,'传统连续预分配',seq,2048,2100,'var(--accent)');
+  bar2(165,`分页 (${blocks} 块=${paged})`,seq,paged,2100,'var(--good)');
+  txt(`显存利用率对比：传统 ${(seq/2048*100).toFixed(1)}% vs PagedAttention ${(seq/paged*100).toFixed(1)}%`,{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customSeq!==null){drawCustom(customSeq);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  bar2(85,'传统预分配 (2048)',f.s===0?2048:520,2048,2100,'var(--accent)');
+  if(f.s>=2)bar2(140,'Paged (33 块=528)',520,528,2100,'var(--good)');
+  if(f.s>=3){
+    el('line',{x1:80,y1:195,x2:600,y2:195,stroke:'var(--muted)','stroke-dasharray':'4 3'},sv);
+    txt('RadixAttention 前缀复用（具身 800 Token 循环）',{x:340,y:222,'text-anchor':'middle',class:'m'},sv);
+    el('rect',{x:158,y:242,width:285,height:26,rx:4,fill:'var(--good)',opacity:.85},sv);
+    txt('命中前缀树 600 Token（免算）',{x:300,y:260,'text-anchor':'middle',class:'m'},sv);
+    el('rect',{x:445,y:242,width:95,height:26,rx:4,fill:'var(--warm)',opacity:.9},sv);
+    txt('只算 200',{x:492,y:260,'text-anchor':'middle',class:'m'},sv);
+    if(f.s>=4)txt('Prefill 计算量砍掉 75.0%（4× 提速）',{x:340,y:308,'text-anchor':'middle',class:'big'},sv);
+  }
+}
+
+function reset(){k=0;customSeq=null;draw()}
+function next(){if(customSeq!==null){customSeq=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('seq').oninput=e=>{ANIM.stop();customSeq=+e.target.value;$('seqv').textContent=customSeq;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

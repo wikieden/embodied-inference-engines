@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching：《具身智能与多模态推理引擎》第 9 章 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/09-action-head-profiles.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching · 具身智能与多模态推理引擎">
+<meta property="og:description" content="四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching：《具身智能与多模态推理引擎》第 9 章 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/09-action-head-profiles.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching：《具身智能与多模态推理引擎》第 9 章 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching","url":"https://wikieden.github.io/embodied-inference-engines/animations/09-action-head-profiles.html","description":"四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching：《具身智能与多模态推理引擎》第 9 章 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：四类动作头的带宽下限对比 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 09 章 · 四类动作头推理画像：生成 50 步动作，耗时差了近千倍</h1>
+<p class="sub">配套讲义：<a href="../lessons/09-action-head-profiles.html">第 9 章 · 四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a>。200 GB/s 机载带宽下生成 50×7=350 个动作数；拖动 ODE 去噪步数看 Flow 动作专家的延迟变化。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="st">自己拖：Flow 动作专家 ODE 步数 S</label><input type="range" id="st" min="1" max="20" step="1" value="10"><span id="stv">10</span></div>
+<p class="note">看点：① 自回归 256 格逐词念 350 遍 7B 权重高达 24.5 秒；② FAST 压到 35 词仍需 1.05 秒；③ 并行回归 OFT 一次过 7B 仅 70 ms 但丢失多峰；④ π0 0.3B 动作专家跑 10 步仅 30 ms，同时拿下高频率与多峰分布。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① OpenVLA 256 格自回归：350 词 × 14 GB ÷ 200 = 24,500 ms（完全跑不动！）',s:0},
+  {cap:'② FAST 压缩自回归：压到 35 词 × 6 GB ÷ 200 = 1,050 ms（快 23× 仍慢）',s:1},
+  {cap:'③ OpenVLA-OFT 并行回归：1 次过 7B = 70 ms（快但 L1 单峰易平均撞墙）',s:2},
+  {cap:'④ π0 Flow 动作专家：0.3B × 10 步 = 30 ms（又快又保多峰！）',s:3},
+  {cap:'⑤ 结论：把大模型留给前缀，动作生成交给轻量连续专家头',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customS=null;
+
+function barLog(y,lbl,ms,col,note){
+  txt(lbl,{x:165,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(12,Math.log10(ms+1)/Math.log10(30000)*360);
+  el('rect',{x:175,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  const s=ms>=1000?(ms/1000).toFixed(2)+' s':ms.toFixed(1)+' ms';
+  txt(s+(note?' · '+note:''),{x:182+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(s){
+  const ms=s*0.6/200*1000;
+  txt(`Flow 动作专家（0.3B BF16 @ 200 GB/s）走 ${s} 步 ODE`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  barLog(100,'并行回归 OFT (7B×1)',70,'var(--accent)','单峰 L1');
+  barLog(160,`Flow 专家 (0.3B×${s})`,ms,'var(--good)',`读 ${(s*0.6).toFixed(1)} GB`);
+  txt(`动作头理论频率上限：${(1000/ms).toFixed(1)} Hz（每少 1 步直接省 3.0 ms）`,{x:340,y:260,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customS!==null){drawCustom(customS);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  barLog(85,'① 自回归 256 格',24500,'var(--bad)','350 遍 7B');
+  if(f.s>=1)barLog(138,'② FAST 压缩',1050,'var(--warm)','35 遍 3B');
+  if(f.s>=2)barLog(191,'③ 并行回归 OFT',70,'var(--accent)','1 遍 7B');
+  if(f.s>=3)barLog(244,'④ Flow 动作专家',30,'var(--good)','10 遍 0.3B');
+  if(f.s>=4)txt('对数刻度对比：Flow 专家比纯自回归快 816 倍，且保留多峰分布',{x:340,y:310,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customS=null;draw()}
+function next(){if(customS!==null){customS=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('st').oninput=e=>{ANIM.stop();customS=+e.target.value;$('stv').textContent=customS;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

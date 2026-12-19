@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构：《具身智能与多模态推理引擎》第 8 章 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/08-epd-disaggregation.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构：《具身智能与多模态推理引擎》第 8 章 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/08-epd-disaggregation.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构：《具身智能与多模态推理引擎》第 8 章 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构","url":"https://wikieden.github.io/embodied-inference-engines/animations/08-epd-disaggregation.html","description":"Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构：《具身智能与多模态推理引擎》第 8 章 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"Encoder-Prefill-Decode（EPD）分离流水线 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：Encoder-Prefill-Decode（EPD）分离流水线</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 08 章 · EPD 分离架构：把视觉编码器拆出来，消除多模态排队阻塞</h1>
+<p class="sub">配套讲义：<a href="../lessons/08-epd-disaggregation.html">第 8 章 · 多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a>。单请求 E=12 ms、P=40 ms、D=28 ms；拖动视觉编码耗时 E，看独立 E 节点如何按比例配卡避免阻塞 P/D。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="te">自己拖：单次 ViT 编码耗时 E（ms）</label><input type="range" id="te" min="6" max="48" step="2" value="12"><span id="tev">12</span></div>
+<p class="note">看点：① 单卡耦合时 Req 2 必须干等 Req 1 跑完 80 ms，总延迟 160 ms；② 拆出独立 E 节点后，E 在第 12 ms 就开始编 Req 2，Embedding 仅 3.15 MB（远小于 45.9 MB KV Cache），消除 ViT 对 Decode 的算力抢占。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 单卡耦合：Req 1 串行跑完 E(12) + P(40) + D(28) = 80 ms',s:0},
+  {cap:'② Req 2 同时到达却必须干等 80 ms，总完成时间飙到 160 ms！',s:1},
+  {cap:'③ EPD 分离：E 节点 12 ms 编完 Req 1，立刻传 3.15 MB Embedding 给 P/D',s:2},
+  {cap:'④ 同时 E 节点在第 12 ms 抢跑编码 Req 2，不再占用 P/D 卡算力！',s:3},
+  {cap:'⑤ 配卡比例 = E : (P+D) = 12 : 68 ≈ 1 : 5.7，按需独立扩缩容',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customE=null;
+
+function seg(x,y,w,col,lbl){
+  el('rect',{x,y,width:Math.max(4,w),height:24,rx:3,fill:col,opacity:.88},sv);
+  if(w>22)txt(lbl,{x:x+w/2,y:y+16,'text-anchor':'middle',class:'m'},sv);
+}
+
+function drawCustom(te){
+  const pd=68;
+  const ratio=(pd/te).toFixed(1);
+  const coupled=2*(te+pd);
+  const epd=te+0.5+2*pd;
+  txt(`E = ${te} ms，P+D = 68 ms → 建议节点配比 1 台 E 配 ${ratio} 台 P/D`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  const sc=420/Math.max(coupled,220);
+  txt('单卡耦合',{x:115,y:116,'text-anchor':'end',class:'m'},sv);
+  seg(125,100,te*sc,'var(--accent)','E1');
+  seg(125+te*sc,100,pd*sc,'var(--warm)','P1+D1');
+  seg(125+(te+pd)*sc,100,te*sc,'var(--accent)','E2');
+  seg(125+(2*te+pd)*sc,100,pd*sc,'var(--warm)','P2+D2');
+  txt(coupled+' ms',{x:132+coupled*sc,y:116,class:'m'},sv);
+
+  txt('EPD · E 节点',{x:115,y:176,'text-anchor':'end',class:'m'},sv);
+  seg(125,160,te*sc,'var(--accent)','E1');
+  seg(125+te*sc,160,te*sc,'var(--good)','E2 抢跑');
+
+  txt('EPD · P/D',{x:115,y:216,'text-anchor':'end',class:'m'},sv);
+  seg(125+(te+0.5)*sc,200,pd*sc,'var(--warm)','P1+D1');
+  seg(125+(te+0.5+pd)*sc,200,pd*sc,'var(--purple)','P2+D2');
+  txt(epd.toFixed(1)+' ms',{x:132+epd*sc,y:216,class:'m'},sv);
+  txt(`两请求总完成时间：耦合 ${coupled} ms → EPD ${epd.toFixed(1)} ms（且 Decode 零抖动）`,{x:340,y:285,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customE!==null){drawCustom(customE);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  const sc=2.6;
+  txt('单卡耦合',{x:110,y:106,'text-anchor':'end',class:'m'},sv);
+  seg(120,90,12*sc,'var(--accent)','E1');
+  seg(120+12*sc,90,40*sc,'var(--warm)','P1');
+  seg(120+52*sc,90,28*sc,'var(--bad)','D1');
+  if(f.s>=1){
+    seg(120+80*sc,90,12*sc,'var(--accent)','E2');
+    seg(120+92*sc,90,40*sc,'var(--warm)','P2');
+    seg(120+132*sc,90,28*sc,'var(--bad)','D2');
+    txt('160 ms',{x:126+160*sc,y:106,class:'m'},sv);
+  }
+  if(f.s>=2){
+    txt('EPD · E',{x:110,y:176,'text-anchor':'end',class:'m'},sv);
+    seg(120,160,12*sc,'var(--accent)','E1');
+    if(f.s>=3)seg(120+12*sc,160,12*sc,'var(--good)','E2');
+    txt('EPD · P/D',{x:110,y:216,'text-anchor':'end',class:'m'},sv);
+    seg(120+12.5*sc,200,40*sc,'var(--warm)','P1');
+    seg(120+52.5*sc,200,28*sc,'var(--bad)','D1');
+    if(f.s>=3){
+      seg(120+80.5*sc,200,40*sc,'var(--warm)','P2');
+      seg(120+120.5*sc,200,28*sc,'var(--purple)','D2');
+      txt('148.5 ms',{x:126+148.5*sc,y:216,class:'m'},sv);
+    }
+  }
+  if(f.s>=4)txt('传输 ViT Embedding 仅 3.15 MB（比传 KV Cache 轻 14 倍！）',{x:340,y:290,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customE=null;draw()}
+function next(){if(customE!==null){customE=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('te').oninput=e=>{ANIM.stop();customE=+e.target.value;$('tev').textContent=customE;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化：《具身智能与多模态推理引擎》第 7 章 · 多模态前缀融合与 VLM Prefill 优化的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/07-prefix-cache-order.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化：《具身智能与多模态推理引擎》第 7 章 · 多模态前缀融合与 VLM Prefill 优化的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/07-prefix-cache-order.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化：《具身智能与多模态推理引擎》第 7 章 · 多模态前缀融合与 VLM Prefill 优化的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化","url":"https://wikieden.github.io/embodied-inference-engines/animations/07-prefix-cache-order.html","description":"多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化：《具身智能与多模态推理引擎》第 7 章 · 多模态前缀融合与 VLM Prefill 优化的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：多模态 Prefix Caching 位置陷阱 · 多模态前缀融合与 VLM Prefill 优化</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 07 章 · 多模态 Prefix Caching：把图像放前面，为什么整条缓存直接报废</h1>
+<p class="sub">配套讲义：<a href="../lessons/07-multimodal-prefill-cache.html">第 7 章 · 多模态前缀融合与 VLM Prefill 优化</a>。拖动静态前缀长度（系统指令 + 静态场景先验），看正确排布时每帧省下的 Prefill 比例。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="sp">自己拖：静态前缀长度（Token）</label><input type="range" id="sp" min="64" max="768" step="32" value="456"><span id="spv">456</span></div>
+<p class="note">看点：① 因果注意力（Causal Mask）下，后面的 Token 依赖前面的所有 Token；② 若把动态图像排在最前面，每帧图像一变，后面的固定指令也跟着失效（命中率 0%）；③ 改成“静态指令 + 静态先验在前，动态当前帧在后”，静态段 100% 命中缓存！</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 错误排布：[动态图像 768] + [固定指令 200]（总 968 Token）',s:0},
+  {cap:'② 下一帧相机微变 → 动态图像变了 → 因果遮罩下后面指令全失效（命中 0%）',s:1},
+  {cap:'③ 调整排布：[固定指令 200] + [静态先验 256] + [动态当前帧 512]',s:2},
+  {cap:'④ 下一帧到来：前 456 Token 纹丝不动，Prefix Cache 100% 命中！',s:3},
+  {cap:'⑤ 每帧只算新增的 512 Token，Prefill 直接省掉 47.1%！',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customSp=null;
+
+function drawCustom(sp){
+  const dyn=512, tot=sp+dyn;
+  const hit=(sp/tot*100);
+  txt(`静态前缀 ${sp} + 动态帧 ${dyn} = ${tot} Token（正确排布）`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  const w1=sp/tot*500, w2=dyn/tot*500;
+  el('rect',{x:90,y:110,width:w1,height:36,rx:4,fill:'var(--good)',opacity:.88},sv);
+  txt(`命中缓存 ${sp}`,{x:90+w1/2,y:133,'text-anchor':'middle',class:'m'},sv);
+  el('rect',{x:92+w1,y:110,width:w2,height:36,rx:4,fill:'var(--accent)',opacity:.88},sv);
+  txt(`只算动态帧 ${dyn}`,{x:92+w1+w2/2,y:133,'text-anchor':'middle',class:'m'},sv);
+  txt(`Prefix Cache 命中率：${hit.toFixed(1)}%（若把动态帧放前面，命中率立刻归零！）`,{x:340,y:215,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customSp!==null){drawCustom(customSp);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  // Row 1: Bad order
+  txt('错误排布',{x:78,y:113,'text-anchor':'end',class:'m'},sv);
+  el('rect',{x:88,y:90,width:380,height:34,rx:4,fill:'var(--bad)',opacity:.85},sv);
+  txt('动态图像 768（每帧变）',{x:278,y:112,'text-anchor':'middle',class:'m'},sv);
+  el('rect',{x:470,y:90,width:100,height:34,rx:4,fill:f.s>=1?'var(--bad)':'var(--muted)',opacity:f.s>=1?.55:.4},sv);
+  txt(f.s>=1?'连坐失效!':'指令 200',{x:520,y:112,'text-anchor':'middle',class:'m'},sv);
+  if(f.s>=2){
+    txt('正确排布',{x:78,y:203,'text-anchor':'end',class:'m'},sv);
+    el('rect',{x:88,y:180,width:228,height:34,rx:4,fill:'var(--good)',opacity:.88},sv);
+    txt('静态指令+先验 456（命中）',{x:202,y:202,'text-anchor':'middle',class:'m'},sv);
+    el('rect',{x:318,y:180,width:252,height:34,rx:4,fill:'var(--accent)',opacity:.88},sv);
+    txt('动态帧 512（仅算这段）',{x:444,y:202,'text-anchor':'middle',class:'m'},sv);
+  }
+  if(f.s>=4)txt('结论：不改模型权重，只调 Token 顺序就白赚 47.1% Prefill 加速',{x:340,y:278,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customSp=null;draw()}
+function next(){if(customSp!==null){customSp=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('sp').oninput=e=>{ANIM.stop();customSp=+e.target.value;$('spv').textContent=customSp;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解：《具身智能与多模态推理引擎》第 10 章 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/10-kv-freeze-action-expert.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解：《具身智能与多模态推理引擎》第 10 章 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/10-kv-freeze-action-expert.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解：《具身智能与多模态推理引擎》第 10 章 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解","url":"https://wikieden.github.io/embodied-inference-engines/animations/10-kv-freeze-action-expert.html","description":"π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解：《具身智能与多模态推理引擎》第 10 章 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"π0 联合注意力与 KV Cache 冻结 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：π0 联合注意力与 KV Cache 冻结</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 10 章 · KV Cache 冻结：大脑只算 1 次，小脑只读 10 步，提速 6.48 倍</h1>
+<p class="sub">配套讲义：<a href="../lessons/10-kv-freeze-action-expert.html">第 10 章 · 联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a>。3B VLM Prefill = 48 ms，0.3B 动作专家 10 步 = 30 ms，10 步读冻结 KV 仅 0.74 ms。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="ns">自己拖：去噪步数 S</label><input type="range" id="ns" min="2" max="20" step="1" value="10"><span id="nsv">10</span></div>
+<p class="note">看点：① 因为块状因果遮罩禁止 VLM 偷看动作 Token，VLM 的 K/V 在 10 步去噪期间严格不变；② 冻结 KV 后，VLM 计算从 480 ms 降为 48 ms，10 步只读冻结 KV 仅花 0.74 ms，总耗时 510 → 78.74 ms（6.48×）。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 不冻结 KV：10 步 ODE 每步都重算 3B VLM（480 ms）+ 动作专家（30 ms）',s:0},
+  {cap:'② 关键发现：块状因果遮罩下，VLM 看不到动作 Token，K/V 10 步完全不变！',s:1},
+  {cap:'③ 冻结 KV：VLM 800 Token 只算第 1 次（48.0 ms），K/V 原地锁进显存',s:2},
+  {cap:'④ 动作专家跑 10 步只读冻结 KV（仅 0.74 ms）+ 自身权重（30.0 ms）',s:3},
+  {cap:'⑤ 合计：510.0 ms → 78.74 ms，直接提速 6.48×！',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customS=null;
+
+function bar(y,lbl,vlm,act,maxMs){
+  txt(lbl,{x:148,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w1=vlm/maxMs*400, w2=act/maxMs*400;
+  el('rect',{x:158,y,width:w1,height:24,rx:4,fill:'var(--warm)',opacity:.9},sv);
+  el('rect',{x:158+w1,y,width:Math.max(4,w2),height:24,rx:4,fill:'var(--good)',opacity:.9},sv);
+  txt((vlm+act).toFixed(1)+' ms',{x:166+w1+w2,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(s){
+  const noFreeze=s*48+s*3;
+  const freeze=48+s*(3+0.0737);
+  txt(`去噪步数 S = ${s}：不冻结 vs KV 冻结对比`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar(105,'不冻结 KV',s*48,s*3,1100);
+  bar(165,'π0 KV 冻结',48,s*3.0737,1100);
+  txt(`净提速：${(noFreeze/freeze).toFixed(2)}×（省下 ${(noFreeze-freeze).toFixed(1)} ms 重复 VLM 计算）`,{x:340,y:260,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customS!==null){drawCustom(customS);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  bar(100,'不冻结 (×10)',480,30,560);
+  if(f.s>=2)bar(165,'KV 冻结 (1+10)',48,f.s>=3?30.74:0,560);
+  if(f.s>=4)txt('黄=3B VLM，绿=0.3B 动作专家 + 读冻结 KV（0.74 ms）→ 提速 6.48×',{x:340,y:265,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customS=null;draw()}
+function next(){if(customS!==null){customS=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('ns').oninput=e=>{ANIM.stop();customS=+e.target.value;$('nsv').textContent=customS;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

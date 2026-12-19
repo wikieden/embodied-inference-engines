@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile：《具身智能与多模态推理引擎》第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/02-graph-fusion.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile · 具身智能与多模态推理引擎">
+<meta property="og:description" content="算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile：《具身智能与多模态推理引擎》第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/02-graph-fusion.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile：《具身智能与多模态推理引擎》第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile","url":"https://wikieden.github.io/embodied-inference-engines/animations/02-graph-fusion.html","description":"算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile：《具身智能与多模态推理引擎》第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"算子融合与 HBM 显存搬运 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：算子融合与 HBM 显存搬运</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 02 章 · 算子融合：为什么把三个小算子合体就能砍掉 57% 访存</h1>
+<p class="sub">配套讲义：<a href="../lessons/02-graph-ir-and-fusion.html">第 2 章 · 计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a>。张量 [1, 800, 2048] BF16 单份体积 3.28 MB；拖动序列长度 L 看融合前后 HBM 总搬运量变化。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="L">自己拖：序列长度 L（Token）</label><input type="range" id="L" min="200" max="1600" step="100" value="800"><span id="Lv">800</span></div>
+<p class="note">看点：① 未融合时 Add / RMSNorm / SiLU 各启一个 Kernel，中间张量反复写回 HBM 再读出（共 7 次访问）；② 融合后全部在片上 SRAM/寄存器内串联，只读 2 次写 1 次（共 3 次访问），省 57.1% 带宽。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 未融合 · Add 算子：从 HBM 读 x、r，写回 y1（已搬运 3 份）',s:0},
+  {cap:'② 未融合 · RMSNorm：又从 HBM 读 y1，写回 y2（累计 5 份）',s:1},
+  {cap:'③ 未融合 · SiLU：再读 y2 写 y3——共 7 次 HBM 访问（22.94 MB）',s:2},
+  {cap:'④ 图编译融合：Add + RMSNorm + SiLU 合成单 Kernel，片上直接接力',s:3},
+  {cap:'⑤ 融合结果：只读 x、r 并写 y3，仅 3 次 HBM 访问（9.83 MB，省 57.1%）',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customL=null;
+
+function bar(y,lbl,mb,maxMb,col){
+  txt(lbl,{x:150,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(6,Math.min(400,mb/maxMb*400));
+  el('rect',{x:160,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(mb.toFixed(2)+' MB',{x:168+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(L){
+  const unit=L*2048*2/1e6;
+  const unfused=7*unit, fused=3*unit;
+  txt(`L = ${L} Token（单张量 ${unit.toFixed(2)} MB）融合前后 HBM 搬运量`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar(100,'未融合（7 次访问）',unfused,50,'var(--bad)');
+  bar(160,'融合后（3 次访问）',fused,50,'var(--good)');
+  txt(`节省 ${(unfused-fused).toFixed(2)} MB（始终节省 57.1%，带宽等价提速 2.33×）`,{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customL!==null){drawCustom(customL);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  const unit=3.2768;
+  const ops=['Add','RMSNorm','SiLU'];
+  for(let i=0;i<3;i++){
+    const x=110+i*180;
+    const active=f.s<=2?(i<=f.s):false;
+    if(f.s<=2){
+      el('rect',{x,y:90,width:120,height:48,rx:8,fill:active?'var(--bad)':'var(--accent-bg)',opacity:active?.85:.35,stroke:'var(--muted)'},sv);
+      txt(ops[i],{x:x+60,y:119,'text-anchor':'middle',class:'big'},sv);
+    }
+  }
+  if(f.s>=3){
+    el('rect',{x:110,y:86,width:480,height:56,rx:10,fill:'var(--good)',opacity:.22,stroke:'var(--good)','stroke-width':2},sv);
+    txt('Fused Kernel: Add → RMSNorm → SiLU（片上 SRAM 串联，零中间落地）',{x:350,y:119,'text-anchor':'middle',class:'big'},sv);
+  }
+  const counts=[3,5,7,3,3];
+  const cur=counts[f.s]*unit;
+  bar(200,'未融合峰值 (7 次)',7*unit,26,'var(--bad)');
+  bar(255,f.s<=2?`当前累计 (${counts[f.s]} 次)`:'融合后合计 (3 次)',cur,26,f.s<=2?'var(--warm)':'var(--good)');
+}
+
+function reset(){k=0;customL=null;draw()}
+function next(){if(customL!==null){customL=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('L').oninput=e=>{ANIM.stop();customL=+e.target.value;$('Lv').textContent=customL;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

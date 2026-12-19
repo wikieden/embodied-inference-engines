@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池：《具身智能与多模态推理引擎》第 3 章 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/03-cuda-graph.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池：《具身智能与多模态推理引擎》第 3 章 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/03-cuda-graph.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池：《具身智能与多模态推理引擎》第 3 章 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池","url":"https://wikieden.github.io/embodied-inference-engines/animations/03-cuda-graph.html","description":"CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池：《具身智能与多模态推理引擎》第 3 章 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：CUDA Graph 消除发令墙 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 03 章 · CUDA Graph：把 400 次 CPU 逐核发令压缩成 1 次整图重放</h1>
+<p class="sub">配套讲义：<a href="../lessons/03-runtime-cuda-graph.html">第 3 章 · 运行时零开销：CUDA Stream、CUDA Graph 与显存池</a>。400 个碎 Kernel，单核 CPU 发令 12 μs、GPU 执行 4 μs；拖动单核 GPU 耗时看发令墙何时占主导。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="tg">自己拖：单核 GPU 耗时（μs）</label><input type="range" id="tg" min="2" max="24" step="1" value="4"><span id="tgv">4</span></div>
+<p class="note">看点：① 当单核 GPU 耗时（4 μs）短于 CPU 发令耗时（12 μs），GPU 66.7% 时间在干等；② CUDA Graph 整图录制后 1 次发令（25 μs），400 核紧贴连跑，4.80 → 1.625 ms（2.95×）；③ 拖动滑块发现：越快的 GPU（单核越短），CUDA Graph 收益越惊人。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① Eager 模式：CPU 每 12 μs 发 1 个核，GPU 4 μs 就跑完，剩下 8 μs 干等',s:0},
+  {cap:'② 400 个碎核累计：完全卡在 CPU 发令墙，耗时 4.80 ms（GPU 空转 66.7%）',s:1},
+  {cap:'③ CUDA Graph Capture：录制阶段把 400 个节点和显存地址钉死成静态图',s:2},
+  {cap:'④ CUDA Graph Replay：CPU 仅发令 1 次（25 μs），GPU 零气泡紧贴跑完',s:3},
+  {cap:'⑤ 对比结果：4.80 ms → 1.625 ms，直接提速 2.95×！',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customTg=null;
+
+function bar(y,lbl,ms,maxMs,col){
+  txt(lbl,{x:155,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(6,Math.min(390,ms/maxMs*390));
+  el('rect',{x:165,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(ms.toFixed(2)+' ms',{x:172+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(tg){
+  const K=400, tc=12;
+  const eager=K*Math.max(tc,tg)/1000;
+  const graph=(25+K*tg)/1000;
+  txt(`单核 GPU = ${tg} μs vs CPU 发令 = 12 μs（400 个碎核）`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar(105,'Eager 逐核提交',eager,10,'var(--bad)');
+  bar(165,'CUDA Graph 重放',graph,10,'var(--good)');
+  txt(`提速比：${(eager/graph).toFixed(2)}×`+(tg<12?'（严重卡在 CPU 发令墙！）':'（GPU 算力已大于发令开销，收益变小）'),{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customTg!==null){drawCustom(customTg);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  // Timeline slots
+  txt('Eager GPU 时间线：',{x:155,y:105,'text-anchor':'end',class:'m'},sv);
+  for(let i=0;i<8;i++){
+    el('rect',{x:165+i*56,y:88,width:18,height:24,rx:3,fill:'var(--accent)'},sv);
+    el('rect',{x:183+i*56,y:88,width:36,height:24,rx:3,fill:'var(--bad)',opacity:.28},sv);
+  }
+  txt('蓝=算 4μs，红=空等 8μs',{x:380,y:132,'text-anchor':'middle',class:'m'},sv);
+  if(f.s>=2){
+    txt('CUDA Graph 时间线：',{x:155,y:185,'text-anchor':'end',class:'m'},sv);
+    el('rect',{x:165,y:168,width:14,height:24,rx:3,fill:'var(--purple)'},sv);
+    for(let i=0;i<8;i++){
+      el('rect',{x:181+i*20,y:168,width:18,height:24,rx:3,fill:'var(--good)'},sv);
+    }
+    txt('紫=一次发令，绿=零气泡紧贴连续执行',{x:340,y:212,'text-anchor':'middle',class:'m'},sv);
+  }
+  if(f.s>=1)bar(248,'Eager (400 核)',4.80,5.5,'var(--bad)');
+  if(f.s>=4)bar(292,'CUDA Graph',1.625,5.5,'var(--good)');
+}
+
+function reset(){k=0;customTg=null;draw()}
+function next(){if(customTg!==null){customTg=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('tg').oninput=e=>{ANIM.stop();customTg=+e.target.value;$('tgv').textContent=customTg;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

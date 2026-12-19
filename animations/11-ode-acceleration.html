@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译：《具身智能与多模态推理引擎》第 11 章 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/11-ode-acceleration.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译：《具身智能与多模态推理引擎》第 11 章 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/11-ode-acceleration.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译：《具身智能与多模态推理引擎》第 11 章 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译","url":"https://wikieden.github.io/embodied-inference-engines/animations/11-ode-acceleration.html","description":"扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译：《具身智能与多模态推理引擎》第 11 章 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"扩散 / Flow 动作头三连击加速 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：扩散 / Flow 动作头三连击加速</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 11 章 · 动作专家三连击：少步蒸馏 + TeaCache + 整段 CUDA Graph</h1>
+<p class="sub">配套讲义：<a href="../lessons/11-diffusion-flow-acceleration.html">第 11 章 · 扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a>。从 10 步 Eager（33.84 ms）一路压到 4 步整段 Graph（9.63 ms，提速 3.51×）。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="ds">自己拖：蒸馏后 ODE 步数</label><input type="range" id="ds" min="1" max="10" step="1" value="4"><span id="dsv">4</span></div>
+<p class="note">看点：① Reflow 蒸馏把 10 步拉直成 4 步（33.84 → 15.84 ms）；② TeaCache 在中间变化极小的步复用浅层特征（→ 13.44 ms）；③ 把整段 4 步录成 1 张 CUDA Graph 抹掉 3.84 ms 发令墙（→ 9.63 ms）。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 基线：10 步 ODE Eager = 30.0 ms 带宽 + 3.84 ms 发令墙 = 33.84 ms',s:0},
+  {cap:'② 第一击 · Reflow 少步蒸馏：10 步 → 4 步，直接砍掉 18.0 ms（15.84 ms）',s:1},
+  {cap:'③ 第二击 · TeaCache 步间缓存：复用相邻步特征，再省 2.40 ms（13.44 ms）',s:2},
+  {cap:'④ 第三击 · 整段 4 步录成单张 CUDA Graph：抹掉 3.81 ms CPU 发令墙',s:3},
+  {cap:'⑤ 最终耗时 9.63 ms（净提速 3.51×），轻松跑进 100 Hz 动作预算！',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customS=null;
+
+function bar(y,lbl,ms,col){
+  txt(lbl,{x:168,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,ms/38*380);
+  el('rect',{x:178,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(ms.toFixed(2)+' ms',{x:185+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(s){
+  const eager=s*3.0+3.84;
+  const opt=s*3.0*0.8+0.025;
+  txt(`蒸馏后 S = ${s} 步：Eager vs TeaCache + CUDA Graph`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar(105,`Eager (${s} 步)`,eager,'var(--bad)');
+  bar(165,`全优化 (${s} 步)`,opt,'var(--good)');
+  txt(`相对 10 步基线 (33.84 ms) 总提速：${(33.84/opt).toFixed(2)}×`,{x:340,y:255,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customS!==null){drawCustom(customS);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  bar(85,'① 10 步 Eager',33.84,'var(--bad)');
+  if(f.s>=1)bar(135,'② Reflow 4 步',15.84,'var(--accent)');
+  if(f.s>=2)bar(185,'③ + TeaCache',13.44,'var(--warm)');
+  if(f.s>=3)bar(235,'④ + CUDA Graph',9.63,'var(--good)');
+  if(f.s>=4)txt('33.84 ms → 9.63 ms（3.51×），整段去噪一次 Replay 跑完',{x:340,y:300,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customS=null;draw()}
+function next(){if(customS!==null){customS=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('ds').oninput=e=>{ANIM.stop();customS=+e.target.value;$('dsv').textContent=customS;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所：《具身智能与多模态推理引擎》第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/13-train-infer-mismatch.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所：《具身智能与多模态推理引擎》第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/13-train-infer-mismatch.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所：《具身智能与多模态推理引擎》第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 & 算子精度 Badcase 诊所","url":"https://wikieden.github.io/embodied-inference-engines/animations/13-train-infer-mismatch.html","description":"RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 & 算子精度 Badcase 诊所：《具身智能与多模态推理引擎》第 13 章 · 后训练与推理的算子对应关系 & 算子精度 Badcase 诊所的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"RL 后训练 Train-Infer Mismatch 漂移 · 后训练与推理的算子对应关系 & 算子精度 Badcase 诊所"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：RL 后训练 Train-Infer Mismatch 漂移</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 13 章 · 训推不一致：每步 0.015 微小 log-prob 漂移如何把 RL 训崩</h1>
+<p class="sub">配套讲义：<a href="../lessons/13-posttrain-infer-mismatch-and-badcases.html">第 13 章 · 后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a>。同一套权重下，Trainer(BF16) vs Rollout(FP8/Paged) 的单步 Δlogp 随序列长度指数放大。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 350"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="dl">自己拖：单步 Δlogp（×10⁻³）</label><input type="range" id="dl" min="1" max="25" step="1" value="15"><span id="dlv">15</span></div>
+<p class="note">看点：① 单步 Δlogp = 0.015 看似微不足道，但 64 步序列的 Importance Ratio r = exp(64 × 0.015) = 2.61，远超 PPO clip 阈值 1.20；② 动作头单步 0.5 mm 量化偏置在 20 步闭环里放大成 10 mm 直接抓空。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const ST=[
+  {cap:'① 同一个模型权重：Trainer 跑 FSDP BF16，Rollout 跑 vLLM FP8 / PagedAttention',s:0},
+  {cap:'② 算子差异导致每步 Δlogp = 0.015（看着微不足道）',s:1},
+  {cap:'③ 序列长 T=64 步：累积 Importance Ratio = exp(64 × 0.015) = 2.61！',s:2},
+  {cap:'④ 远超 PPO/GRPO clip 上界 1.20 → 梯度截断失效、优势反转、RL 训崩！',s:3},
+  {cap:'⑤ 止血方案：Rollout 关键层保 BF16 + 对齐 Attention 后端 + 监控 Train-Infer KL',s:4}
+];
+const FR=[];ST.forEach((_,i)=>{FR.push(i);FR.push(i)});
+let k=0,customDl=null;
+
+function bar(y,lbl,val,maxV,col,note){
+  txt(lbl,{x:165,y:y+16,'text-anchor':'end',class:'m'},sv);
+  const w=Math.max(8,Math.min(370,val/maxV*370));
+  el('rect',{x:175,y,width:w,height:24,rx:4,fill:col,opacity:.88},sv);
+  txt(val.toFixed(2)+(note?' · '+note:''),{x:182+w,y:y+16,class:'m'},sv);
+}
+
+function drawCustom(dlMilli){
+  const dl=dlMilli/1000;
+  const r16=Math.exp(16*dl), r32=Math.exp(32*dl), r64=Math.exp(64*dl);
+  txt(`单步 Δlogp = ${dl.toFixed(3)} 时，不同序列长度的 Importance Ratio（理想应为 1.00）`,{x:340,y:32,'text-anchor':'middle',class:'cap'},sv);
+  bar(95,'T = 16 步',r16,5.0,r16>1.2?'var(--warm)':'var(--good)',r16>1.2?'超 1.20':'安全');
+  bar(150,'T = 32 步',r32,5.0,r32>1.2?'var(--bad)':'var(--good)',r32>1.2?'超 1.20':'安全');
+  bar(205,'T = 64 步',Math.min(r64,5.0),5.0,r64>1.2?'var(--bad)':'var(--good)',`真实值 ${r64.toFixed(2)}`);
+  txt(r64>1.2?'⚠ 64 步已严重突破 PPO clip 1.20 红线！必须对齐算子或开启 TIS':'✓ 64 步仍在安全范围内',{x:340,y:285,'text-anchor':'middle',class:'big'},sv);
+}
+
+function draw(){
+  clear(sv);
+  if(customDl!==null){drawCustom(customDl);return}
+  const f=ST[FR[k]];
+  txt(f.cap,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  bar(95,'理想对齐 (Δ=0)',1.00,3.0,'var(--good)','ratio = 1.00');
+  if(f.s>=1)bar(150,'对齐较好 (Δ=0.002)',1.14,3.0,'var(--accent)','64 步仍在 1.20 内');
+  if(f.s>=2)bar(205,'FP8 失配 (Δ=0.015)',2.61,3.0,'var(--bad)','64 步飙到 2.61 训崩!');
+  if(f.s>=3){
+    const cx=175+1.2/3.0*370;
+    el('line',{x1:cx,y1:82,x2:cx,y2:245,stroke:'var(--bad)','stroke-dasharray':'4 3','stroke-width':2},sv);
+    txt('clip 1.20',{x:cx,y:262,'text-anchor':'middle',class:'m'},sv);
+  }
+  if(f.s>=4)txt('算子不对齐 + 长轨迹指数放大 = RL 后训练隐形杀手',{x:340,y:305,'text-anchor':'middle',class:'big'},sv);
+}
+
+function reset(){k=0;customDl=null;draw()}
+function next(){if(customDl!==null){customDl=null;draw();return true}if(k>=FR.length-1)return false;k++;draw();return true}
+$('dl').oninput=e=>{ANIM.stop();customDl=+e.target.value;$('dlv').textContent=customDl;draw()};
+setupPlayer({captureSeed:1,reset,next},1700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>
