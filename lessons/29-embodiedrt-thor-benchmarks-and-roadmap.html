@@ -206,15 +206,19 @@ jupyter lab ch29_embodiedrt_thor_benchmarks.ipynb</code></pre><p>也可以下载
 </tr>
 </tbody>
 </table>
-<p>怎么读这张表：
-- <strong>延迟</strong>：SmolVLA 和 TensorRT 打平（<code>12.74</code> 对 <code>12.75 ms</code>），GR00T 低 14%，π0.5 低 29%；
-- <strong>精度不同</strong>：前两行是 <code>EmbodiedRT</code> 的 FP8 对 TensorRT 的 FP16，省下的能耗有一部分来自位宽减半，不全是引擎的功劳；π0.5 那行是 16 位对 16 位，更能说明引擎本身的差别；
-- <strong>后两行没有 TensorRT 成绩</strong>，不能得出谁更快的结论。</p>
+<p>怎么读这张表：</p>
+<ul>
+<li><strong>延迟</strong>：SmolVLA 和 TensorRT 打平（<code>12.74</code> 对 <code>12.75 ms</code>），GR00T 低 14%，π0.5 低 29%；</li>
+<li><strong>精度不同</strong>：前两行是 <code>EmbodiedRT</code> 的 FP8 对 TensorRT 的 FP16，省下的能耗有一部分来自位宽减半，不全是引擎的功劳；π0.5 那行是 16 位对 16 位，更能说明引擎本身的差别；</li>
+<li><strong>后两行没有 TensorRT 成绩</strong>，不能得出谁更快的结论。</li>
+</ul>
 <p>对靠电池供电的机器人，还要看两个指标：</p>
 <div class="arithmatex">\[E_{\text{infer}}\;(\text{mJ}) = P_{\text{VIN}}\;(\text{W}) \times L_{\text{p50}}\;(\text{ms}), \qquad \text{Perf/W}\;(\text{Hz/W}) = \frac{1000 / L_{\text{p50}}}{P_{\text{VIN}}}\]</div>
-<p><strong>例子（GR00T N1.7-3B 实测手算）</strong>：
-- <strong>TensorRT <code>10.16.2</code> (<code>FP16</code>)</strong>：<span class="arithmatex">\(L = 29.43\text{ ms}\)</span>、整板功耗 <span class="arithmatex">\(P_{\text{VIN}} = 70.2\text{ W}\)</span> <span class="arithmatex">\(\implies\)</span> 单次能耗 <span class="arithmatex">\(70.2 \times 29.43 = \mathbf{2{,}066\text{ mJ}}\)</span>，性能功耗比 <span class="arithmatex">\((1000 / 29.43) / 70.2 = \mathbf{0.48\text{ Hz/W}}\)</span>；
-- <strong><code>EmbodiedRT</code> 纯 Rust (<code>FP8-E4M3</code>)</strong>：<span class="arithmatex">\(L = 25.35\text{ ms}\)</span>、整板功耗<span class="arithmatex">\(P_{\text{VIN}} = \mathbf{44.0\text{ W}}\)</span>（<code>VDD_GPU</code> 从 <code>28.1 W</code> 降到 <strong><code>11.1 W</code></strong>）<span class="arithmatex">\(\implies\)</span> 单次能耗 <span class="arithmatex">\(44.0 \times 25.35 = \mathbf{1{,}115\text{ mJ}}\)</span>（<strong>低 46%</strong>），性能功耗比 <span class="arithmatex">\((1000 / 25.35) / 44.0 = \mathbf{0.90\text{ Hz/W}}\)</span>（TensorRT 的 <strong><code>1.88×</code></strong>）。</p>
+<p><strong>例子（GR00T N1.7-3B 实测手算）</strong>：</p>
+<ul>
+<li><strong>TensorRT <code>10.16.2</code> (<code>FP16</code>)</strong>：<span class="arithmatex">\(L = 29.43\text{ ms}\)</span>、整板功耗 <span class="arithmatex">\(P_{\text{VIN}} = 70.2\text{ W}\)</span> <span class="arithmatex">\(\implies\)</span> 单次能耗 <span class="arithmatex">\(70.2 \times 29.43 = \mathbf{2{,}066\text{ mJ}}\)</span>，性能功耗比 <span class="arithmatex">\((1000 / 29.43) / 70.2 = \mathbf{0.48\text{ Hz/W}}\)</span>；</li>
+<li><strong><code>EmbodiedRT</code> 纯 Rust (<code>FP8-E4M3</code>)</strong>：<span class="arithmatex">\(L = 25.35\text{ ms}\)</span>、整板功耗<span class="arithmatex">\(P_{\text{VIN}} = \mathbf{44.0\text{ W}}\)</span>（<code>VDD_GPU</code> 从 <code>28.1 W</code> 降到 <strong><code>11.1 W</code></strong>）<span class="arithmatex">\(\implies\)</span> 单次能耗 <span class="arithmatex">\(44.0 \times 25.35 = \mathbf{1{,}115\text{ mJ}}\)</span>（<strong>低 46%</strong>），性能功耗比 <span class="arithmatex">\((1000 / 25.35) / 44.0 = \mathbf{0.90\text{ Hz/W}}\)</span>（TensorRT 的 <strong><code>1.88×</code></strong>）。</li>
+</ul>
 <p><img alt="Jetson Thor 三引擎延迟与性能功耗比实测对比" src="../figures/29-thor-latency-perf-per-watt.png" />
 <em>图 29-1 · Jetson Thor 真机实测：3 个有对照的模型上，EmbodiedRT 的延迟与 TensorRT 打平或更低，单次能耗低 33%–46%，性能功耗比（Hz/W）是 1.48×–1.88×。（报告里的倍数用四舍五入后的 Hz/W 相除；用原始毫秒和瓦数算是 1.49×、1.85×、1.58×，本章代码按后者算）。</em></p>
 <p><strong>一句话</strong>：延迟、能耗、精度、编译时间要放在一起比。只看延迟，SmolVLA 这一行会得出“两个引擎一样”的错误结论。</p>

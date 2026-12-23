@@ -144,9 +144,11 @@ jupyter lab ch27_embodiedrt_control_plane.ipynb</code></pre><p>也可以下载�
 <h2 id="_1">讲解</h2>
 <h3 id="ert-bus-lerobot-async-38-2026-12-20">第一步：<code>ert-bus</code> 零拷贝共享内存环——为什么比 LeRobot Async 快 38 倍？（2026-12-20）</h3>
 <p><strong>类比：把相机原图放进隔壁房间的公共抽屉直接伸手拿（0.05 ms），而不是先打包寄同城快递、拆箱再洗菜（2.01 ms）。</strong></p>
-<p>Hugging Face 的 <strong>LeRobot Async（<code>PolicyServer ↔ RobotClient</code>）</strong> 是社区常用的异步框架，它采用 <strong>Python gRPC/TCP + pickle 序列化 + CPU PyTorch resize/H2D</strong>。在 Jetson Thor同机实测 <code>480×640×3</code> RGB → <code>224×224</code> 全链路时：
-- <strong>LeRobot Async</strong>：同机传输 + 预处理耗时 <strong><code>2.01 ms</code>（<code>p99 2.90 ms</code>）</strong>，加上 PyTorch Eager 调度，使得 <code>SmolVLA 16L</code> 异步单步 RTT 达到 <code>~42.0 ms</code>，<code>π0.5</code> 高达 <code>~63.5 ms</code>；
-- <strong><code>EmbodiedRT</code> <code>ert-bus</code></strong>：用预分配的环形缓冲 <code>ShmCameraRing</code>（<code>FrameHeader</code> 带序号和时间戳，满了按 <code>DropOldest</code> 覆写最老的帧），相机帧写进固定槽位，读的一方直接借用最新一帧，再由 NVRTC 融合核在 GPU 上一次做完缩放和归一化——<strong>同机传输 + GPU 预处理 <code>0.05 ms</code>（<code>p99 0.06 ms</code>），约快 <code>38×</code>。</strong></p>
+<p>Hugging Face 的 <strong>LeRobot Async（<code>PolicyServer ↔ RobotClient</code>）</strong> 是社区常用的异步框架，它采用 <strong>Python gRPC/TCP + pickle 序列化 + CPU PyTorch resize/H2D</strong>。在 Jetson Thor同机实测 <code>480×640×3</code> RGB → <code>224×224</code> 全链路时：</p>
+<ul>
+<li><strong>LeRobot Async</strong>：同机传输 + 预处理耗时 <strong><code>2.01 ms</code>（<code>p99 2.90 ms</code>）</strong>，加上 PyTorch Eager 调度，使得 <code>SmolVLA 16L</code> 异步单步 RTT 达到 <code>~42.0 ms</code>，<code>π0.5</code> 高达 <code>~63.5 ms</code>；</li>
+<li><strong><code>EmbodiedRT</code> <code>ert-bus</code></strong>：用预分配的环形缓冲 <code>ShmCameraRing</code>（<code>FrameHeader</code> 带序号和时间戳，满了按 <code>DropOldest</code> 覆写最老的帧），相机帧写进固定槽位，读的一方直接借用最新一帧，再由 NVRTC 融合核在 GPU 上一次做完缩放和归一化——<strong>同机传输 + GPU 预处理 <code>0.05 ms</code>（<code>p99 0.06 ms</code>），约快 <code>38×</code>。</strong></li>
+</ul>
 <blockquote>
 <p>读源码时注意：<code>v0.1.0</code> 的 <code>ShmCameraRing</code> 是<strong>同一进程内</strong>的预分配环（槽位是 <code>Vec&lt;Vec&lt;u8&gt;&gt;</code>，<code>publish_frame</code> 写入时拷一次，<code>latest_frame</code> 读取时零拷贝）。跨进程的共享内存由 <code>TopicSpec</code> 描述，交给 Zenoh / NITROS 传输。所以这个 38× 同时来自“不走 TCP 和 pickle”和“预处理从 CPU 搬到 GPU”两件事，不能全算在共享内存头上</p>
 </blockquote>
