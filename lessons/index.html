@@ -130,10 +130,10 @@ details{border-radius:4px}
 <a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
 <span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
 </div></header>
-<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html" class="cur">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html" class="cur">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="26-embodiedrt-overview-and-data-plane.html"><span class="n">26</span>EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面</a><a href="27-embodiedrt-realtime-orchestrator-bus.html"><span class="n">27</span>EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班</a><a href="28-embodiedrt-paradigms-and-parity.html"><span class="n">28</span>EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁</a><a href="29-embodiedrt-thor-benchmarks-and-roadmap.html"><span class="n">29</span>EmbodiedRT 源码精读（四）：Jetson Thor 真机实测与 v0.2→v1.0 演进</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
 <h1 id="_1">具身智能与多模态推理引擎 · 讲义目录</h1>
 <blockquote>
-<p>全书 25 章正文全部写完 · 25 个动画（GIF + 可交互页面）· 50 张静态图 · 75 张复习卡片 · 覆盖 VLM 视觉编码 + LLM 引擎核心 + 扩散/Flow 动作头加速 + 算子精度优化与后训练/推理算子对齐 + 实时异步流水线 + 经典开源引擎、四大流派差异、多服务异构（GPU+NPU/DLA）调度与理想具身专用推理引擎蓝图</p>
+<p>全书 29 章正文全部写完 · 29 个动画（GIF + 可交互页面）· 58 张静态图 · 87 张复习卡片 · 覆盖 VLM 视觉编码 + LLM 引擎核心 + 扩散/Flow 动作头加速 + 算子精度优化与后训练/推理算子对齐 + 实时异步流水线 + 经典开源引擎、四大流派差异、多服务异构（GPU+NPU/DLA）调度与理想具身专用推理引擎蓝图，以及开源实现 <code>EmbodiedRT</code> 的源码精读</p>
 </blockquote>
 <h2 id="_2">这本书讲什么</h2>
 <p>纯文本 LLM 的推理引擎（vLLM、SGLang）追求的是<strong>多请求高吞吐</strong>；但把多模态大模型装进机器人（VLA / WAM）时，一次推理要穿过<strong>三段完全不同性格的计算图</strong>：高分辨率多路相机的 ViT 视觉编码、带长前缀的 VLM 骨干，以及反复迭代 10 步的扩散 / Flow Matching 动作头——而且必须卡在严格的 p99 控制节拍里准时交卷。</p>
@@ -217,7 +217,7 @@ details{border-radius:4px}
 ④ 实时与端云：高低频双系统调度 + GPU 隔离 → 异步流水线与 RTC 平滑衔接      第 15–16 章
    │           端云双流协同与断网回滚 → 视频世界模型（WAM）实时引擎        第 17–18 章
    ▼
-⑤ 开源、流派、异构排班与终极蓝图：开源引擎 → 剖析与工业栈 → 四大流派 → 多服务异构调度 → 理想引擎 RFC 第 19–25 章
+⑤ 开源、流派、异构排班与终极蓝图：开源引擎 → 剖析与工业栈 → 四大流派 → 多服务异构调度 → 理想引擎 RFC → `EmbodiedRT` 源码精读 第 19–29 章
 </code></pre>
 <table>
 <thead>
@@ -255,8 +255,8 @@ details{border-radius:4px}
 </tr>
 <tr>
 <td>五 · 开源、流派、异构排班与蓝图</td>
-<td>第 19–25 章</td>
-<td>经典开源引擎、Nsight 排障、工业栈拆解、四大流派优化差异、多服务 GPU+NPU/DLA 调度与理想具身专用引擎 RFC 蓝图</td>
+<td>第 19–29 章</td>
+<td>经典开源引擎、Nsight 排障、工业栈拆解、四大流派优化差异、多服务 GPU+NPU/DLA 调度与理想具身专用引擎 RFC 蓝图，最后读 <code>EmbodiedRT</code> 的真实源码和 Thor 实测</td>
 <td>从“单模型优化”跃迁到“全车异构算力统筹与开源具身引擎架构自研”</td>
 </tr>
 </tbody>
@@ -529,10 +529,42 @@ details{border-radius:4px}
 </tr>
 <tr>
 <td><a href="../lessons/25-ideal-embodied-engine-rfc.html">25</a></td>
-<td>终章：理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</td>
+<td>理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</td>
 <td>融合全书六大子系统，给出可立项开源的 <code>EmbodiedRT</code> 完整架构规格、6 个月路线图 + 本机可跑 Mini 原型与训推一致性门禁</td>
 <td><a href="../animations/25-embodiedrt-blueprint.html">▶</a></td>
 <td>IE73–IE75</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/26-embodiedrt-overview-and-data-plane.html">26</a></td>
+<td><code>EmbodiedRT</code> 源码精读（一）：11 个 crate 与数据面</td>
+<td>静态显存池 + 整段去噪录成一张图；四种 KV 结构体；每 32 个一组缩放的 MXFP8</td>
+<td><a href="../animations/26-embodiedrt-data-plane.html">▶</a></td>
+<td>IE76–IE78</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/27-embodiedrt-realtime-orchestrator-bus.html">27</a></td>
+<td><code>EmbodiedRT</code> 源码精读（二）：控制面、总线与混部</td>
+<td>传输 + 预处理 2.01 → 0.05 ms；300 ms 三态看门狗；后台混部时 p99 只涨 1.6%</td>
+<td><a href="../animations/27-embodiedrt-control-plane.html">▶</a></td>
+<td>IE79–IE81</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/28-embodiedrt-paradigms-and-parity.html">28</a></td>
+<td><code>EmbodiedRT</code> 源码精读（三）：模型适配与训推门禁</td>
+<td>同样是 FP8，GR00T 38.27 dB 放行、π0.5 17.25 dB 拦下；部署和 RL 采样用两套标准</td>
+<td><a href="../animations/28-embodiedrt-paradigms-parity.html">▶</a></td>
+<td>IE82–IE84</td>
+<td>📝 已写，练习待作答</td>
+</tr>
+<tr>
+<td><a href="../lessons/29-embodiedrt-thor-benchmarks-and-roadmap.html">29</a></td>
+<td><code>EmbodiedRT</code> 源码精读（四）：Jetson Thor 实测与后续版本</td>
+<td>延迟 × 功耗 = 能耗；SmolVLA 延迟打平但能耗低 33%；路线图哪些做到、哪些没做到</td>
+<td><a href="../animations/29-embodiedrt-thor-benchmarks.html">▶</a></td>
+<td>IE85–IE87</td>
 <td>📝 已写，练习待作答</td>
 </tr>
 </tbody>
@@ -706,12 +738,40 @@ details{border-radius:4px}
 语音识别下放走，莫与控制抢算力；<br />
 外挂副卡分域跑，跨板只传结构意。</p>
 </blockquote>
-<p><strong>第 25 章 · 终章：理想具身专用推理引擎架构设计</strong></p>
+<p><strong>第 25 章 · 理想具身专用推理引擎架构设计</strong></p>
 <blockquote>
 <p>零拷同核先预处理，三段冻结录整图；<br />
 精度白单加门禁，训推一致不糊涂；<br />
 异步软遮看门狗，异构分域压尾延；<br />
 廿五章汇一引擎，具身落地启新篇。</p>
+</blockquote>
+<p><strong>第 26 章 · <code>EmbodiedRT</code> 源码精读（一）：11-Crate 工作空间与零开销数据面</strong></p>
+<blockquote>
+<p>十一箱块边界清，纯锈离线秒编行；<br />
+静池零配单流图，十步微分一气成；<br />
+微块三二锁异值，黑井八位稳过门；<br />
+四模键值各归位，特软降格作插件。</p>
+</blockquote>
+<p><strong>第 27 章 · <code>EmbodiedRT</code> 源码精读（二）：确定性控制面、零拷贝总线与混部排班</strong></p>
+<blockquote>
+<p>共享内存丢旧帧，零点零五快卅八；<br />
+常数遥测无堆配，零点四一作兜底；<br />
+四万后台不丢帧，尾延只涨一点六；<br />
+锈芯放锁接派森，科研量产一桥跨。</p>
+</blockquote>
+<p><strong>第 28 章 · <code>EmbodiedRT</code> 源码精读（三）：四流派模型插件与训推/RL 一致性门禁</strong></p>
+<blockquote>
+<p>声明清单解耦清，四派共用一引擎；<br />
+派五级联掉十七，退回半精才算赢；<br />
+莫图异常微块锁，格鲁特八可放行；<br />
+真机信噪三十线，强学门禁防训崩。</p>
+</blockquote>
+<p><strong>第 29 章 · <code>EmbodiedRT</code> 源码精读（四）：Jetson Thor 真机实测与 v0.2→v1.0 演进</strong></p>
+<blockquote>
+<p>延迟功耗同列表，面积就是每次耗；<br />
+锈机特软快慢平，瓦数一比见分晓；<br />
+主核跑满显卡闲，发令太慢先治它；<br />
+显卡半闲功耗低，权重搬运卡住了。</p>
 </blockquote>
 </main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_2">这本书讲什么</a><a href="#_3">讲解的特点</a><a href="#_4">示例动画</a><a href="#_5">其他入口</a><a href="#_6">全流程总览</a><a href="#_7">目录（规划大纲 · 待确认）</a><a href="#_13">口诀汇总</a></aside></div>
 <div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>

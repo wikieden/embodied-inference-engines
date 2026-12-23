@@ -2,7 +2,7 @@
 
 **在线阅读：<https://wikieden.github.io/embodied-inference-engines/>** · [讲义目录](https://wikieden.github.io/embodied-inference-engines/lessons/index.html) · [全部动画](https://wikieden.github.io/embodied-inference-engines/animations/index.html) · [复习卡片](https://wikieden.github.io/embodied-inference-engines/review.html) · [全部讲义书](https://wikieden.github.io/ai-books/)
 
-> 全书 25 章正文全部写完 · 25 个动画（GIF + 可交互页面）· 50 张静态图 · 75 张复习卡片 · 覆盖 VLM 视觉编码 + LLM 引擎核心 + 扩散/Flow 动作头加速 + 算子精度优化与后训练/推理算子对齐 + 实时异步流水线 + 经典开源引擎、四大流派差异、多服务异构（GPU+NPU/DLA）调度与理想具身专用推理引擎蓝图
+> 全书 29 章正文全部写完 · 29 个动画（GIF + 可交互页面）· 58 张静态图 · 87 张复习卡片 · 覆盖 VLM 视觉编码 + LLM 引擎核心 + 扩散/Flow 动作头加速 + 算子精度优化与后训练/推理算子对齐 + 实时异步流水线 + 经典开源引擎、四大流派差异、多服务异构（GPU+NPU/DLA）调度与理想具身专用推理引擎蓝图，以及开源实现 `EmbodiedRT` 的源码精读
 
 ## 这本书讲什么
 

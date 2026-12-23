@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面：《具身智能与多模态推理引擎》第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/26-embodiedrt-data-plane.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面：《具身智能与多模态推理引擎》第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/26-embodiedrt-data-plane.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面：《具身智能与多模态推理引擎》第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面","url":"https://wikieden.github.io/embodied-inference-engines/animations/26-embodiedrt-data-plane.html","description":"第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面：《具身智能与多模态推理引擎》第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"第 26 章 · 整张量缩放与每 32 个一组缩放 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：第 26 章 · 整张量缩放与每 32 个一组缩放</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 26 章 · 一个异常值，会连累多少个数？</h1>
+<p class="sub">配套讲义：<a href="../lessons/26-embodiedrt-overview-and-data-plane.html">第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面</a>。同一批数，分别用整张量一个缩放因子（INT8、FP8）和每 32 个一个缩放因子（MXFP8）量化，看普通元素的 SNR。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 324"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="out">自己拖：异常值是普通元素的多少倍</label><input type="range" id="out" min="0" max="10" step="1" value="0"><span id="outv">1×</span></div>
+<p class="note">数字由页面用 8,192 个合成高斯数现场量化算出，其中 64 组各放一个异常值；SNR 只统计普通元素。它演示的是单次量化的趋势，不是真机权重的 SNR。看点：INT8 最先失真；FP8 能撑到几万倍；MXFP8 只损失和异常值同组的那 31 个。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const N=8192,G=32,S=Array.from({length:11},(_,i)=>Math.pow(10,i/2));
+seed(26);const base=Array.from({length:N},()=>gauss());
+function e4m3(v){const a=Math.abs(v);if(!a)return 0;const e=Math.max(Math.floor(Math.log2(a)),-6),u=Math.pow(2,e-3);return Math.sign(v)*Math.min(448,Math.round(a/u)*u)}
+function run(o){
+  const x=base.slice(),isO=i=>i%G===0&&(i/G)%4===0;
+  for(let i=0;i<N;i++)if(isO(i))x[i]=o;
+  const mx=x.reduce((m,v)=>Math.max(m,Math.abs(v)),0);
+  const acc=[[0,0,0,0],[0,0,0,0],[0,0,0,0]];  // [同组信号,同组噪声,其他信号,其他噪声]
+  for(let g=0;g<N/G;g++){
+    let bm=0;for(let j=0;j<G;j++)bm=Math.max(bm,Math.abs(x[g*G+j]));
+    const bs=Math.pow(2,Math.ceil(Math.log2(bm/448)));
+    for(let j=0;j<G;j++){const i=g*G+j;if(isO(i))continue;
+      const v=x[i],k=g%4===0?0:2;
+      const q=[Math.round(v/(mx/127))*(mx/127),e4m3(v/(mx/448))*(mx/448),e4m3(v/bs)*bs];
+      q.forEach((w,m)=>{acc[m][k]+=v*v;acc[m][k+1]+=(v-w)*(v-w)});}
+  }
+  return acc.map(a=>[10*Math.log10(a[0]/a[1]),10*Math.log10(a[2]/a[3])]);
+}
+const NAME=['INT8 · 整张量','FP8 · 整张量','MXFP8 · 每 32 个'];
+let k=0,FRN=S.length-1;
+const lab=o=>o>=1e4?(o/1e4).toFixed(o<1e5?1:0).replace('.0','')+' 万×':Math.round(o).toLocaleString('en-US')+'×';
+function draw(){
+  clear(sv);const o=S[k],r=run(o);$('outv').textContent=lab(o);$('out').value=k;
+  txt(`异常值 = 普通元素的 ${lab(o)}`,{x:340,y:30,'text-anchor':'middle',class:'cap'},sv);
+  const X=v=>170+Math.max(0,v)/50*400;
+  el('line',{x1:X(30),y1:46,x2:X(30),y2:292,stroke:'var(--bad)','stroke-width':1.6,'stroke-dasharray':'6 4'},sv);
+  txt('30 dB',{x:X(30),y:310,'text-anchor':'middle',class:'m'},sv);
+  r.forEach((p,m)=>{const y=58+m*80;
+    txt(NAME[m],{x:160,y:y+30,'text-anchor':'end',class:'big'},sv);
+    p.forEach((v,j)=>{const yy=y+j*28;
+      el('rect',{x:170,y:yy,width:Math.max(2,X(v)-170),height:22,rx:4,fill:v>=30?'var(--good)':'var(--bad)',opacity:.85},sv);
+      txt(`${v<0.05?'≈ 0':v.toFixed(1)} dB · ${j?'其他组':'和异常值同组'}`,{x:Math.max(X(v),170)+8,y:yy+16,class:'m'},sv);});});
+}
+function reset(){k=0;draw()}
+function next(){if(k>=FRN)return false;k++;draw();return true}
+$('out').oninput=e=>{ANIM.stop();k=+e.target.value;draw()};
+setupPlayer({captureSeed:1,reset,next},700);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

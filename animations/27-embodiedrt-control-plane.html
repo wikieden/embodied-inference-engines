@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班：《具身智能与多模态推理引擎》第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/27-embodiedrt-control-plane.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班：《具身智能与多模态推理引擎》第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/27-embodiedrt-control-plane.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班：《具身智能与多模态推理引擎》第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班","url":"https://wikieden.github.io/embodied-inference-engines/animations/27-embodiedrt-control-plane.html","description":"第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班：《具身智能与多模态推理引擎》第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"第 27 章 · 三态看门狗时间线 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：第 27 章 · 三态看门狗时间线</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 27 章 · 主链路断了，动作怎么办？</h1>
+<p class="sub">配套讲义：<a href="../lessons/27-embodiedrt-realtime-orchestrator-bus.html">第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班</a>。按 ert-realtime 里 MultiDofRtcQueue 的规则，用一个自由度模拟 50 Hz 控制：主链路每 200 ms 送来一段动作，看门狗 300 ms。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="ld">自己拖：主链路断开多久</label><input type="range" id="ld" min="0" max="1600" step="100" value="1600"><span id="ldv">1600 ms</span></div>
+<p class="note">第 400 ms 起主链路断开。兜底策略接管后，这里再假设它自己也在 1,100 ms 停更，用来演示第三个状态。看点：断开 300 ms 才切换，期间用队列里剩下的动作；停机时动作逐拍衰减；主链路恢复那一拍有一次跳变，因为平滑用的是队列里的旧动作。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const T=110,DT=20,H=50,M=5,W=300,AL=0.9;let out=1600,k=0,D=[];
+const ref=t=>0.62+0.28*Math.sin(t/260),fb=()=>0.45;
+function sim(){
+  let q=[],st=0,lp=0,lf=0,last=0;const r=[];
+  const push=(f,now)=>{const c=Array.from({length:H},(_,i)=>f(now+i*DT)),m=Math.min(M,q.length);
+    for(let i=0;i<m;i++){const w=(i+1)/(m+1);c[i]=(1-w)*q[i]+w*c[i]}q=c};
+  for(let i=0;i<T;i++){const now=i*DT,down=now>=400&&now<400+out;
+    if(!down&&now%200===0){push(ref,now);lp=lf=now;st=0}
+    else if(st===1&&now<1100&&now%100===0){push(fb,now);lf=now}
+    if(now-lp>W){if(now-lf<=W&&q.length)st=1;else if(st===0&&q.length){st=1;lf=now}else st=2}
+    if(st===2||!q.length){st=2;last*=AL}else last=q.shift();
+    r.push({now,st,a:last,down});}
+  return r;
+}
+const C=['var(--good)','var(--accent)','var(--bad)'],NM=['CloudEdgeNormal','LocalFallback','SafeDampedStop'],ZH=['主链路正常','本地兜底','阻尼停机'];
+const X=t=>60+t/(T*DT)*590,Y=a=>250-a*170;
+function draw(){
+  clear(sv);const cur=D[Math.min(k,T-1)];
+  txt(`${cur.now} ms · ${ZH[cur.st]}（${NM[cur.st]}）`,{x:340,y:26,'text-anchor':'middle',class:'cap'},sv);
+  if(out>0){el('rect',{x:X(400),y:44,width:X(Math.min(400+out,T*DT))-X(400),height:206,fill:'var(--bad)',opacity:.08},sv);
+    txt('主链路断开',{x:X(400)+6,y:60,class:'m'},sv);}
+  el('line',{x1:60,y1:250,x2:650,y2:250,stroke:'var(--muted)','stroke-width':1},sv);
+  txt('动作',{x:50,y:Y(0.62),'text-anchor':'end',class:'m'},sv);txt('状态',{x:50,y:281,'text-anchor':'end',class:'m'},sv);
+  for(let i=0;i<=k&&i<T;i++){const d=D[i];
+    el('rect',{x:X(d.now),y:266,width:590/T+.4,height:22,fill:C[d.st],opacity:.85},sv);
+    el('circle',{cx:X(d.now)+2.5,cy:Y(d.a),r:2.6,fill:C[d.st]},sv);}
+  for(let t=0;t<=T*DT;t+=400)txt(t+'',{x:X(t),y:308,'text-anchor':'middle',class:'m'},sv);
+  txt('时间（ms）',{x:340,y:328,'text-anchor':'middle',class:'m'},sv);
+}
+function reset(){D=sim();k=0;draw()}
+function next(){if(k>=T-1)return false;k=Math.min(T-1,k+4);draw();return true}
+$('ld').oninput=e=>{ANIM.stop();out=+e.target.value;$('ldv').textContent=out+' ms';D=sim();k=T-1;draw()};
+setupPlayer({captureSeed:1,reset,next},220);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>

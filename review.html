@@ -656,6 +656,98 @@ details{border-radius:4px}
 <summary>答案</summary>
 <p>核心运行时用 Rust/C++20 彻底消灭 Python GIL 锁竞争与周期 GC 停顿导致的几十毫秒 p99 毛刺，保证 50 Hz 硬实时确定性；外层保留极简 Python API 和权重转换器，让算法团队 1 分钟即可接入 <code>LeRobot</code>、<code>openpi</code>、<code>GR00T 2</code> 等主流模型。</p>
 </details>
+<h3 id="ie76-fp8-mxfp8mxfp8">IE76 · 异常值会怎样影响整张量 FP8 和 MXFP8？MXFP8 多花多少存储？</h3>
+<p>来源：<a href="lessons/26-embodiedrt-overview-and-data-plane.html">第 26 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>整张量量化只有一个缩放因子，被最大的那个数决定。异常值大到普通元素的几万倍以上时，普通元素会掉进 E4M3 精度最差的次正规区，全体 SNR 下降。MXFP8 每 32 个元素共用一个缩放因子，只有和异常值同组的 31 个受影响。</p>
+<p>代价：每 32 个字节多存 1 字节，<code>1/32 = 3.125%</code>。INT8 没有指数位，异常值到 100 倍就已经明显失真。</p>
+</details>
+<h3 id="ie77-embodiedrt-05-tensorrt-141">IE77 · <code>EmbodiedRT</code> 跑 π0.5 为什么比 TensorRT 快 1.41×？</h3>
+<p>来源：<a href="lessons/26-embodiedrt-overview-and-data-plane.html">第 26 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>两边都是 16 位（<code>40.08</code> 对 <code>56.34 ms</code>），差别不在位宽。TensorRT 把<strong>一步</strong>去噪编成 engine，在外面调 10 次；<code>EmbodiedRT</code> 把 10 步循环录进同一张 CUDA Graph，时间步相关的计算可以提前折叠，冻结的 KV 也不用每步重新安排。</p>
+</details>
+<h3 id="ie78-kv">IE78 · 四种 KV 结构体分别对应什么访问模式？</h3>
+<p>来源：<a href="lessons/26-embodiedrt-overview-and-data-plane.html">第 26 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ul>
+<li><code>PagedBlockTable</code>：长度不定、不断增长（自回归）；</li>
+<li><code>RadixPrefixCache</code> / <code>ZeroClonePrefixCache</code>：前缀重复出现（固定指令、参考图）；</li>
+<li><code>FrozenKvWorkspace</code>：前缀写一次就不变，尾部反复覆写（Flow 动作专家）；</li>
+<li><code>RollingKvWindow</code>：开头几个固定，后面像环一样覆写最老的（视频世界模型）。</li>
+</ul>
+</details>
+<h3 id="ie79">IE79 · 相机环为什么用“丢最老的”，不用“满了就等”？</h3>
+<p>来源：<a href="lessons/27-embodiedrt-realtime-orchestrator-bus.html">第 27 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>控制要的是<strong>最新</strong>画面。满了就等会让相机线程堵住，读到的画面越来越旧；丢最老的保证每次取到最新一帧，代价只是中间有几帧没人看。</p>
+</details>
+<h3 id="ie80">IE80 · 三态看门狗怎么切换？重规划间隔和看门狗时间有什么约束？</h3>
+<p>来源：<a href="lessons/27-embodiedrt-realtime-orchestrator-bus.html">第 27 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>主链路正常 → 超过 300 ms 没收到新动作，切本地兜底 → 兜底也超过 300 ms 没更新，进入阻尼停机，动作按系数逐拍衰减。</p>
+<p>约束：重规划间隔必须小于看门狗时间，否则正常运行也会触发。另外动作块长度要满足 <code>H ≥ d + R + M</code>（延迟步数 + 重规划步数 + 平滑步数）。</p>
+</details>
+<h3 id="ie81-p99-16">IE81 · 混部压测里“p99 +1.6%”能说明什么，不能说明什么？</h3>
+<p>来源：<a href="lessons/27-embodiedrt-realtime-orchestrator-bus.html">第 27 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>能说明：后台在另一条 CUDA stream 上跑 44,209 次矩阵乘时，前台 SmolVLA 的 p99 从 <code>14.34</code> 到 <code>14.57 ms</code>，没有丢帧。</p>
+<p>不能说明：长时间稳定。前台只有 150 拍，p99 由最慢的一两拍决定；后台也只有矩阵乘，不包括抢内存带宽的感知任务。</p>
+</details>
+<h3 id="ie82-embodiedoptimizer">IE82 · <code>EmbodiedOptimizer</code> 负责什么，不负责什么？</h3>
+<p>来源：<a href="lessons/28-embodiedrt-paradigms-and-parity.html">第 28 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>负责：根据 <code>ModelManifest</code> 给出 KV 模式、视觉和控制是否分频、去噪能否录成整段 CUDA Graph、KV 和临时显存要多少字节、哪些算子必须保持 FP32。</p>
+<p>不负责：选量化格式。<code>BF16</code> / <code>FP8</code> / <code>MXFP8</code> 由门禁的实测 SNR 决定，由人写进模型适配代码。</p>
+</details>
+<h3 id="ie83-fp8gr00t-n17-3827-db05-1725-db">IE83 · 同样用 FP8，GR00T N1.7 是 38.27 dB，π0.5 只有 17.25 dB，为什么？怎么处理？</h3>
+<p>来源：<a href="lessons/28-embodiedrt-paradigms-and-parity.html">第 28 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>π0.5 是 18 层 × 10 步去噪 = 180 个块，每步的误差会带进下一步；GR00T 是 32 层 × 4 步，迭代次数少，激活分布也规整。</p>
+<p>处理：π0.5 留在 <code>BF16</code>（<code>37.54 dB</code>）。结论是每个模型都要用真实权重过一遍 <code>SNR ≥ 30 dB</code>，不能统一规定格式。</p>
+</details>
+<h3 id="ie84-fp8-ppo-grpo">IE84 · FP8 能通过部署门禁，为什么不能用来做 PPO / GRPO 采样？</h3>
+<p>来源：<a href="lessons/28-embodiedrt-paradigms-and-parity.html">第 28 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p>部署只看动作误差够不够小。RL 要用“训练端概率 ÷ 采样端概率”给梯度加权，每步 log prob 差一点点，整段会乘起来：<code>r = exp(T·Δ)</code>，64 步、每步差 0.015 时 <code>r = 2.61</code>，远超 PPO 的裁剪范围。所以 RL 采样另有一道门：<code>r ∈ [0.90, 1.15]</code>，单步 <code>KL &lt; 1e-3</code>。</p>
+</details>
+<h3 id="ie85-smolvla">IE85 · 单次能耗和每瓦频率怎么算？用 SmolVLA 举例。</h3>
+<p>来源：<a href="lessons/29-embodiedrt-thor-benchmarks-and-roadmap.html">第 29 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<p><code>能耗(mJ) = 整板功耗(W) × 延迟(ms)</code>；<code>每瓦频率(Hz/W) = (1000 / 延迟) / 功耗</code>。</p>
+<p>SmolVLA：延迟 <code>12.74</code> 对 <code>12.75 ms</code>，打平；功耗 <code>41.1</code> 对 <code>61.0 W</code>，所以能耗 <code>524</code> 对 <code>778 mJ</code>，低 33%。只看延迟会以为两个引擎一样。</p>
+</details>
+<h3 id="ie86-cpugpu">IE86 · 看 CPU、GPU 利用率和功耗，怎么判断瓶颈在哪里？</h3>
+<p>来源：<a href="lessons/29-embodiedrt-thor-benchmarks-and-roadmap.html">第 29 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ul>
+<li>CPU 一颗核 100%，GPU 3.3%：CPU 提交任务太慢（PyTorch Eager 跑 π0.5）→ 用 CUDA Graph；</li>
+<li>GPU 利用率高、功耗也高：读的字节多（TensorRT FP16）→ 降位宽；</li>
+<li>GPU 利用率一半、功耗低：卡在内存带宽（EmbodiedRT FP8 跑 GR00T，53.3%）→ 继续减小权重，或者提高每次读取的复用。</li>
+</ul>
+</details>
+<h3 id="ie87">IE87 · 比较两个引擎的跑分时，要先核对哪些条件？</h3>
+<p>来源：<a href="lessons/29-embodiedrt-thor-benchmarks-and-roadmap.html">第 29 章</a> · 加入 2026-12-23 · 复习记录：未复习</p>
+<details>
+<summary>答案</summary>
+<ol>
+<li>精度是否相同：FP8 对 FP16 时，差距有一部分来自位宽；</li>
+<li>两边是不是都有数据：没有对照的那几行不能下结论；</li>
+<li>版本和日期：<code>EmbodiedRT</code> 的 <code>v0.1.0</code> 和 <code>v0.2.0</code> 只隔一天，GR00T 能效就从 <code>1.88×</code> 变成 <code>2.08×</code>；</li>
+<li>单个算子变快不等于整模型变快：NVFP4 矩阵乘快 <code>2.25×</code>，整模型还没有数据。</li>
+</ol>
+</details>
 <hr />
 <h2 id="_4">已掌握</h2>
 <p>（暂无）</p>

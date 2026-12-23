@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班 · 具身智能与多模态推理引擎</title>
+<meta name="description" content="把模型单次推理压快还不够，真机上还会遇到相机帧传输慢、Python GIL 抖动、后台感知抢 GPU、断网后动作失控。EmbodiedRT v0.1.0 的 ert-bus、ert-realtime、ert-orchestrator 与 ert-py 是如何把同机传输+预处理压到 0.05 ms（比 LeRobot">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/27-embodiedrt-realtime-orchestrator-bus.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="把模型单次推理压快还不够，真机上还会遇到相机帧传输慢、Python GIL 抖动、后台感知抢 GPU、断网后动作失控。EmbodiedRT v0.1.0 的 ert-bus、ert-realtime、ert-orchestrator 与 ert-py 是如何把同机传输+预处理压到 0.05 ms（比 LeRobot">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/27-embodiedrt-realtime-orchestrator-bus.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="把模型单次推理压快还不够，真机上还会遇到相机帧传输慢、Python GIL 抖动、后台感知抢 GPU、断网后动作失控。EmbodiedRT v0.1.0 的 ert-bus、ert-realtime、ert-orchestrator 与 ert-py 是如何把同机传输+预处理压到 0.05 ms（比 LeRobot">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wikieden.github.io/embodied-inference-engines/lessons/27-embodiedrt-realtime-orchestrator-bus.html#article","headline":"第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班","url":"https://wikieden.github.io/embodied-inference-engines/lessons/27-embodiedrt-realtime-orchestrator-bus.html","description":"把模型单次推理压快还不够，真机上还会遇到相机帧传输慢、Python GIL 抖动、后台感知抢 GPU、断网后动作失控。EmbodiedRT v0.1.0 的 ert-bus、ert-realtime、ert-orchestrator 与 ert-py 是如何把同机传输+预处理压到 0.05 ms（比 LeRobot","inLanguage":"zh-CN","image":"https://wikieden.github.io/embodied-inference-engines/og.png","dateModified":"2026-12-23","author":{"@id":"https://wikieden.github.io/#person"},"publisher":{"@id":"https://wikieden.github.io/#person"},"isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"mainEntityOfPage":"https://wikieden.github.io/embodied-inference-engines/lessons/27-embodiedrt-realtime-orchestrator-bus.html"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="26-embodiedrt-overview-and-data-plane.html"><span class="n">26</span>EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面</a><a href="27-embodiedrt-realtime-orchestrator-bus.html" class="cur"><span class="n">27</span>EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班</a><a href="28-embodiedrt-paradigms-and-parity.html"><span class="n">28</span>EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁</a><a href="29-embodiedrt-thor-benchmarks-and-roadmap.html"><span class="n">29</span>EmbodiedRT 源码精读（四）：Jetson Thor 真机实测与 v0.2→v1.0 演进</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="27-embodiedrt">第 27 章 · <code>EmbodiedRT</code> 源码精读（二）：确定性控制面、零拷贝总线与混部排班</h1><div class="run"><a class="btn" href="../animations/27-embodiedrt-control-plane.html">▶ 打开本章可交互动画</a><a class="btn" href="https://colab.research.google.com/github/wikieden/embodied-inference-engines/blob/main/code/notebooks/ch27_embodiedrt_control_plane.ipynb" target="_blank" rel="noopener">在 Colab 运行本章代码</a><a class="btn" href="../code/notebooks/ch27_embodiedrt_control_plane.ipynb" download>下载 notebook</a><details><summary>本地运行</summary><pre><code>git clone https://github.com/wikieden/embodied-inference-engines
+cd embodied-inference-engines/code/notebooks
+pip install jupyterlab torch numpy
+jupyter lab ch27_embodiedrt_control_plane.ipynb</code></pre><p>也可以下载后直接用 VS Code 打开 .ipynb 运行。需要 GPU 的章节在 Colab 里选「代码执行程序 → 更改运行时类型 → GPU」。</p></details></div>
+<blockquote>
+<p>本章回答：把模型单次推理压快还不够，真机上还会遇到相机帧传输慢、Python GIL 抖动、后台感知抢 GPU、断网后动作失控。<code>EmbodiedRT v0.1.0</code> 的 <code>ert-bus</code>、<code>ert-realtime</code>、<code>ert-orchestrator</code> 与 <code>ert-py</code> 是如何把同机传输+预处理压到 <strong><code>0.05 ms</code>（比 LeRobot Async 快 38×）</strong>，并在与后台 <code>44,209</code> 次 GPU GEMM 混部时把 P0 控制 <code>p99</code> 抖动控制在 <strong><code>+1.6%</code></strong> 的？<br />
+讲解日期：2026-12-20 · 上一章：<a href="../lessons/26-embodiedrt-overview-and-data-plane.html">第 26 章 <code>EmbodiedRT</code> 总览与零开销数据面</a> · 下一章：<a href="../lessons/28-embodiedrt-paradigms-and-parity.html">第 28 章 <code>EmbodiedRT</code> 四流派插件与训推一致性门禁</a><br />
+对应源码：<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-bus/src"><code>ert-bus</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-realtime/src"><code>ert-realtime</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-orchestrator/src"><code>ert-orchestrator</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-py/src"><code>ert-py</code></a>（<code>v0.1.0</code>）、<a href="https://github.com/wikieden/EmbodiedRT/blob/v0.1.0/benchmarks/README.md"><code>benchmarks/README.md</code></a> §4<br />
+本章缩写：SHM = Shared Memory（共享 / 内存）；RTT = Round-Trip Time（往返 / 延迟）；SLO = Service Level Objective（服务 / 质量 / 目标红线）；NITROS = NVIDIA Isaac Transport for ROS（零拷贝 GPU 图像消息传输层）；PyO3 = Rust ↔ Python 零开销原生绑定框架。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
+</blockquote>
+<h2 id="_1">讲解</h2>
+<h3 id="ert-bus-lerobot-async-38-2026-12-20">第一步：<code>ert-bus</code> 零拷贝共享内存环——为什么比 LeRobot Async 快 38 倍？（2026-12-20）</h3>
+<p><strong>类比：把相机原图放进隔壁房间的公共抽屉直接伸手拿（0.05 ms），而不是先打包寄同城快递、拆箱再洗菜（2.01 ms）。</strong></p>
+<p>Hugging Face 的 <strong>LeRobot Async（<code>PolicyServer ↔ RobotClient</code>）</strong> 是社区常用的异步框架，它采用 <strong>Python gRPC/TCP + pickle 序列化 + CPU PyTorch resize/H2D</strong>。在 Jetson Thor同机实测 <code>480×640×3</code> RGB → <code>224×224</code> 全链路时：
+- <strong>LeRobot Async</strong>：同机传输 + 预处理耗时 <strong><code>2.01 ms</code>（<code>p99 2.90 ms</code>）</strong>，加上 PyTorch Eager 调度，使得 <code>SmolVLA 16L</code> 异步单步 RTT 达到 <code>~42.0 ms</code>，<code>π0.5</code> 高达 <code>~63.5 ms</code>；
+- <strong><code>EmbodiedRT</code> <code>ert-bus</code></strong>：用预分配的环形缓冲 <code>ShmCameraRing</code>（<code>FrameHeader</code> 带序号和时间戳，满了按 <code>DropOldest</code> 覆写最老的帧），相机帧写进固定槽位，读的一方直接借用最新一帧，再由 NVRTC 融合核在 GPU 上一次做完缩放和归一化——<strong>同机传输 + GPU 预处理 <code>0.05 ms</code>（<code>p99 0.06 ms</code>），约快 <code>38×</code>。</strong></p>
+<blockquote>
+<p>读源码时注意：<code>v0.1.0</code> 的 <code>ShmCameraRing</code> 是<strong>同一进程内</strong>的预分配环（槽位是 <code>Vec&lt;Vec&lt;u8&gt;&gt;</code>，<code>publish_frame</code> 写入时拷一次，<code>latest_frame</code> 读取时零拷贝）。跨进程的共享内存由 <code>TopicSpec</code> 描述，交给 Zenoh / NITROS 传输。所以这个 38× 同时来自“不走 TCP 和 pickle”和“预处理从 CPU 搬到 GPU”两件事，不能全算在共享内存头上</p>
+</blockquote>
+<p>同时，<code>ert-bus</code> 还内置了面向多芯片异构的<strong>跨芯片带宽守卫（Cross-Chip Bandwidth Guard）</strong>：强制校验 GPU ↔ 外挂副 NPU 链路只传文本/意图/轻量结构化 JSON（<code>&lt; 1 MB/s</code> 红线；实测 Jetson Thor 压测仅 <strong><code>25.0 KB/s</code></strong>），原始图像或整份 KV 会被直接拒绝。</p>
+<p><img alt="EmbodiedRT Async RTC vs LeRobot Async 同机实测对比" src="../figures/27-ert-vs-lerobot-async.png" />
+<em>图 27-1 · Jetson Thor 同机实测：ert-bus 零拷贝 SHM 环 + GPU 融合预处理将传输与预处理从 2.01 ms 压到 0.05 ms（38×），带动 SmolVLA 与 π0.5 异步单步 RTT 都更短。</em></p>
+<p><strong>一句话</strong>：去掉 TCP/pickle 序列化和 CPU 图像预处理，用 <code>ShmCameraRing (DropOldest)</code> + NVRTC GPU 融合核就能把输入链路压进 50 微秒。</p>
+<hr />
+<h3 id="ert-realtime50-hz-multidofrtcqueue300-ms-041-ms-2026-12-20">第二步：<code>ert-realtime</code>——50 Hz <code>MultiDofRtcQueue</code>、300 ms 看门狗与 <code>0.41 ms</code> 边缘兜底（2026-12-20）</h3>
+<p>第 16、17 章我们推导出异步视野铁律 <span class="arithmatex">\(H \ge d + R + M\)</span> 与三态看门狗状态机。在 <code>crates/ert-realtime/src/lib.rs</code> 里，这套控制逻辑写成了热循环里不做堆分配的 Rust 结构体：</p>
+<ol>
+<li><strong><code>MultiDofRtcQueue</code>（多自由度异步 RTC 动作队列）</strong>：
+   - 支持任意自由度（7 DoF 单臂 / 14 DoF 双臂 / 32+ DoF 人形）的实时动作块入队、自动扣除过期 <span class="arithmatex">\(d\)</span> 步对齐当下、交接处 <span class="arithmatex">\(M\)</span> 步平滑过渡，另有 <code>verify_horizon_budget()</code> 算出 <code>H − (d + R + M)</code> 还剩几步，给上层在入队前检查；</li>
+<li><strong><code>FailoverState</code> 三态看门狗（<code>300 ms</code> 阈值）</strong>：
+   - <code>CloudEdgeNormal</code>（云/边缘大模型正常）↔ <code>LocalFallback</code>（心跳超时 <code>300 ms</code> 无缝热切本地兜底策略）→ <code>SafeDampedStop</code>（极端双故障进入阻尼减速保位，最后一个动作按 <code>damping_alpha</code> 逐拍衰减，不会突然断力矩）；
+   - <strong>Jetson Thor 真机实测边缘兜底速度</strong>：<code>EmbodiedRT</code> 内置的 <code>ACT</code>（4 层 <code>D=512</code>，<code>BF16 + CudaGraph</code>）在 Jetson Thor 上跑出 <strong><code>p50 = 0.41 ms / p99 = 0.41 ms</code>（<code>2,440 Hz</code>）</strong>，<code>≤ 10 ms</code> 的 <code>LocalFallback</code> 预算只用掉约 1/24；</li>
+<li><strong>编译期定长 <code>TelemetryRing&lt;const N: usize&gt;</code></strong>：
+   - 利用 Rust 常量泛型在栈/静态区开出固定长度环形遥测缓冲，每个 50 Hz Tick 记录 <code>TickTelemetry</code>（各阶段耗时、前缀是否命中、看门狗状态、运行时 malloc 次数），写入只是一次定长拷贝，监控本身不会引入堆分配。</li>
+</ol>
+<p><strong>一句话</strong>：<code>ert-realtime</code> 把视野校验、RTC 平滑、<code>0.41 ms ACT</code> 兜底与常量泛型遥测环都放进不做堆分配的 Rust 控制面，控制循环就不再受 Python GIL 影响。</p>
+<hr />
+<h3 id="ert-orchestrator-ert-py-gil-2026-12-20">第三步：<code>ert-orchestrator</code> 混部压测实证与 <code>ert-py</code> 无 GIL 桥接（2026-12-20）</h3>
+<p>第 15、24 章讲过单卡多服务混部最怕后台任务拉高主控的 <code>p99</code>。<code>crates/ert-orchestrator/src/lib.rs</code> 定义了 <code>PriorityTier</code>（<code>P0</code> 硬实时控制 / <code>P1</code> 感知建图 / <code>P2</code> 异步语音与后台）与 <code>HardwareTarget</code>（主 GPU MPS 配额 / Jetson DLA / CPU 绑核 / 外挂 NPU），并在 Jetson Thor 上跑了一次 <strong>50 Hz 多服务混部压测（M3.2 Soak Test）</strong>：</p>
+<ul>
+<li><strong>压测条件</strong>：P0 主控跑 <strong>150 轮 <code>SmolVLA FP8-Mixed</code>（50 Hz）</strong>，同时在第二条 CUDA Stream 上持续提交后台矩阵乘，期间共完成 <strong><code>44,209</code> 次 P2 GPU GEMM</strong></li>
+<li><strong>实测结果</strong>：<ul>
+<li>独立运行 P0 <code>SmolVLA</code>：<code>p99 = 14.34 ms</code>；</li>
+<li>与 44,209 次 P2 GEMM 混部时的 P0：<code>p50 = 12.81 ms</code>、<strong><code>p99 = 14.57 ms</code></strong>；</li>
+<li><strong><code>p99</code> 抖动仅 <code>+1.6%</code></strong>（目标是 <code>&lt; 10%</code>），<strong><code>dropped_frames = 0</code></strong>，<strong><code>max_runtime_allocs = 0</code></strong>。样本只有 150 拍，p99 基本由最慢的一两拍决定，适合看“没被打乱”，不适合当长稳测试。</li>
+</ul>
+</li>
+</ul>
+<p><img alt="Jetson Thor 50 Hz 多服务混部压测结果" src="../figures/27-co-location-soak.png" />
+<em>图 27-2 · Jetson Thor M3.2 混部实测：后台跑 44,209 次 P2 GPU GEMM 时，P0 SmolVLA 的 p99 仅从 14.34 ms 微增至 14.57 ms（+1.6%），零丢帧、零运行时分配。</em></p>
+<p>而在算法工程师最常用的 Python 侧，<code>crates/ert-py/src/lib.rs</code> 用 PyO3 暴露了一个 <code>Engine</code> 类和几个审计函数。<code>infer()</code> 进入 Rust 前调用 <code>py.allow_threads(...)</code> <strong>释放 Python GIL</strong>，推理期间其他 Python 线程照常运行。注意 <code>v0.1.0</code> 的 Python 接口只覆盖推理、预处理和门禁，动作队列与看门狗要在 Rust 侧用。</p>
+<p><strong>场景代码</strong>（两段都按 <code>v0.1.0</code> 的真实接口写。第一段在没有 CUDA 的机器上也能跑）：</p>
+<pre><code class="language-python">import embodiedrt as ert
+
+# cpu_demo 是自带的演示后端；Jetson Thor 上换成真实权重目录和 model_kind=&quot;smolvla&quot;、device=&quot;cuda:0&quot;
+engine = ert.Engine.load(&quot;cpu_demo&quot;, model_kind=&quot;cpu_demo&quot;, device=&quot;cpu&quot;, horizon=16, ode_steps=4)
+actions = engine.infer([0.01] * (16 * 32))        # 进入 Rust 时释放 GIL，返回 16 步 × 32 维
+gate = ert.audit_layer_parity(actions, actions, min_snr_db=30.0)
+print(engine.info(), len(actions), gate[&quot;passed&quot;])
+</code></pre>
+<p>动作队列和看门狗在 Rust 侧：</p>
+<pre><code class="language-rust">use ert_realtime::{FailoverState, MultiDofRtcQueue};
+
+// 最长 50 步、7 自由度、接缝平滑 5 步、300 ms 看门狗、停机衰减 0.9、已备好兜底策略
+let mut rtc = MultiDofRtcQueue::new(50, 7, 5, 300.0, 0.9, true);
+// H=50，推理 40 ms，50 Hz，每 10 步（200 ms）重规划，平滑 5 步：还剩 50 − (2+10+5) = 33 步
+assert_eq!(MultiDofRtcQueue::verify_horizon_budget(50, 40.0, 50.0, 10, 5), 33);
+
+rtc.push_primary_chunk(&amp;chunk, 50, 2, now_ms);    // 丢掉已过期的前 2 步
+let mut action = [0.0_f32; 7];
+if rtc.pop_control_step(now_ms, &amp;mut action) == FailoverState::LocalFallback {
+    rtc.push_fallback_chunk(&amp;act_chunk, act_h, 0, now_ms);   // 主链路超时，换 ACT 的动作
+}
+</code></pre>
+<p>重规划间隔要比看门狗短：看门狗从最近一次收到主链路动作开始计时，如果每 25 步（500 ms）才更新一次，300 ms 的看门狗在正常运行时也会触发。</p>
+<p>还有一个读源码时发现的细节：<code>v0.1.0</code> 进入 <code>SafeDampedStop</code> 后队列并没有清空。主链路恢复时，接缝平滑用的是队列里剩下的旧动作，不是已经衰减到 0 的当前动作，所以第一拍会从 0 直接跳回旧动作附近（用 <code>v0.1.0</code> 源码跑过：<code>0.000 → 0.650</code>）。真机上恢复时应该从当前动作重新平滑。</p>
+<p><strong>一句话</strong>：<code>ert-bus</code> 把输入开销降到约 1/38，<code>ert-orchestrator</code> 把混部 p99 抖动控制在 <code>+1.6%</code>，<code>ert-py</code> 释放 GIL 给 Python 用户用。</p>
+<hr />
+<h3 id="50-hz-shmcameraring">动画演示：50 Hz 混部压测与 <code>ShmCameraRing</code> 零拷贝链路</h3>
+<p><img alt="EmbodiedRT 确定性控制面与混部压测" src="../animations/27-embodiedrt-control-plane.gif" /></p>
+<p>可交互版：<a href="../animations/27-embodiedrt-control-plane.html">animations/27-embodiedrt-control-plane.html</a>（播放一段 50 Hz 控制的时间线，拖动滑块改变主链路断开的时长，看三态看门狗怎么切换）</p>
+<p><strong>怎么看</strong>：
+1. 主链路正常时每拍取一个动作；断开超过 300 ms 后切到本地兜底策略；
+2. 兜底也停更后进入 <code>SafeDampedStop</code>，动作按系数逐拍衰减到 0，而不是突然归零；
+3. 最后主链路恢复，注意动作有一次明显的跳变，原因见上面场景代码后的说明。</p>
+<hr />
+<h2 id="_2">练习与作答记录</h2>
+<p><strong>题 1</strong>（第一步 · <code>DropOldest</code>）：为什么 <code>ert-bus</code> 的 <code>ShmCameraRing</code> 采用 <code>DropPolicy::DropOldest</code>（环形覆写最老帧），而不是像普通网络消息队列那样用 <code>BlockProducer</code>（队列满就阻塞相机线程）？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 2</strong>（第二步 · 兜底预算）：<code>ACT</code> 边缘兜底策略在 Jetson Thor 上实测 <code>p99 = 0.41 ms</code>，假设主链路看门狗阈值设为 <code>300 ms</code>，当 50 Hz 控制周期（20 ms）发现云端心跳超时后，为什么必须保证 <code>ACT</code> 权重在启动期就常驻显存并且已经录好 <code>CudaGraph</code>，而不是超时瞬间再从 SSD 加载？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 3</strong>（第三步 · <code>py.allow_threads</code>）：在 <code>ert-py</code> 的 PyO3 绑定里，为什么进入 Rust 推理函数时释放 Python GIL 很重要？如果不释放 GIL，同一个 Python 进程里的日志上报或 WebSocket 心跳线程会发生什么？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<hr />
+<h2 id="_3">口诀</h2>
+<blockquote>
+<p>共享内存丢旧帧，零点零五快卅八；<br />
+常数遥测无堆配，零点四一作兜底；<br />
+四万后台不丢帧，尾延只涨一点六；<br />
+锈芯放锁接派森，科研量产一桥跨。</p>
+</blockquote>
+<hr />
+<h2 id="_4">本章复习卡片</h2>
+<p><a href="../review.html">IE79</a>、<a href="../review.html">IE80</a>、<a href="../review.html">IE81</a></p>
+<hr />
+<h2 id="_5">附录 · 延伸阅读</h2>
+<h3 id="_6">推荐阅读</h3>
+<table>
+<thead>
+<tr>
+<th>读什么</th>
+<th>读哪里</th>
+<th>读它为了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>★ <code>EmbodiedRT</code> 控制面源码</td>
+<td><a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-bus/src"><code>ert-bus</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-realtime/src"><code>ert-realtime</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-orchestrator/src"><code>ert-orchestrator</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-py/src"><code>ert-py</code></a></td>
+<td>细读 <code>ShmCameraRing</code>、<code>MultiDofRtcQueue</code>、<code>TelemetryRing</code> 与 PyO3 无 GIL 封装</td>
+</tr>
+<tr>
+<td>Jetson Thor 混部与 Async 压测报告</td>
+<td><a href="https://github.com/wikieden/EmbodiedRT/blob/v0.1.0/benchmarks/README.md"><code>benchmarks/README.md</code></a> §4</td>
+<td>核对混部 p99、ACT 兜底和 RL 门禁的原始数据</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>确定性混部抖动率</strong>：<span class="arithmatex">\(\Delta_{\text{p99}} = (L_{\text{p99, coloc}} - L_{\text{p99, iso}}) / L_{\text{p99, iso}} = (14.57 - 14.34)/14.34 = +1.60\%\)</span>，低于 <code>&lt; 10%</code> 的目标。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\text{Speedup}_{\text{io}} = 2.01 / 0.05 \approx 40\times\)</span>（用没四舍五入的原始值算是 38×）</td>
+<td><code>ert-bus</code> 相对 LeRobot TCP/pickle 的传输预处理加速</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\Delta_{\text{p99}} = (14.57 - 14.34) / 14.34 = +1.6\%\)</span></td>
+<td>44,209 次 P2 GEMM 混部下的 P0 尾延迟变化</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
+<blockquote>
+<p>代码在 <code>inference-engines/solutions/chapter-code/ch27_embodiedrt_control_plane.py</code>，测试在 <code>tests/test_ch26_29.py</code>，notebook 在 <code>notebooks/ch27_embodiedrt_control_plane.ipynb</code>。</p>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第三步 · 混部抖动与传输比</td>
+<td><code>14.57 vs 14.34 ms</code></td>
+<td><code>colocation_and_async_metrics()</code></td>
+<td>抖动 <code>+1.6%</code>（&lt; 10% SLO），<code>SmolVLA</code> 异步快 <code>3.28×</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：把 <code>coloc_p99_ms</code> 改成 <code>16.2</code>，检查是否触发 10% 混部 SLO 告警。</p><nav class="pager"><a href="26-embodiedrt-overview-and-data-plane.html">← 第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面</a><a href="28-embodiedrt-paradigms-and-parity.html">第 28 章 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁 →</a></nav>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:27-embodiedrt-realtime-orchestrator-bus">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>

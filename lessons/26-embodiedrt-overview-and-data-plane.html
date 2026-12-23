@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面</title>
+<meta name="description" content="第 25 章我们画出了理想具身运行时 EmbodiedRT 的 RFC 蓝图；如今 EmbodiedRT v0.1.0 已经用 Rust 2024 Workspace 写了出来，在 Jetson Thor（Blackwell sm110a）上实测的能效比也高于 TensorRT。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/lessons/26-embodiedrt-overview-and-data-plane.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="第 25 章我们画出了理想具身运行时 EmbodiedRT 的 RFC 蓝图；如今 EmbodiedRT v0.1.0 已经用 Rust 2024 Workspace 写了出来，在 Jetson Thor（Blackwell sm110a）上实测的能效比也高于 TensorRT。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/lessons/26-embodiedrt-overview-and-data-plane.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="第 25 章我们画出了理想具身运行时 EmbodiedRT 的 RFC 蓝图；如今 EmbodiedRT v0.1.0 已经用 Rust 2024 Workspace 写了出来，在 Jetson Thor（Blackwell sm110a）上实测的能效比也高于 TensorRT。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wikieden.github.io/embodied-inference-engines/lessons/26-embodiedrt-overview-and-data-plane.html#article","headline":"第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面","url":"https://wikieden.github.io/embodied-inference-engines/lessons/26-embodiedrt-overview-and-data-plane.html","description":"第 25 章我们画出了理想具身运行时 EmbodiedRT 的 RFC 蓝图；如今 EmbodiedRT v0.1.0 已经用 Rust 2024 Workspace 写了出来，在 Jetson Thor（Blackwell sm110a）上实测的能效比也高于 TensorRT。","inLanguage":"zh-CN","image":"https://wikieden.github.io/embodied-inference-engines/og.png","dateModified":"2026-12-23","author":{"@id":"https://wikieden.github.io/#person"},"publisher":{"@id":"https://wikieden.github.io/#person"},"isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"mainEntityOfPage":"https://wikieden.github.io/embodied-inference-engines/lessons/26-embodiedrt-overview-and-data-plane.html"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面"}]}]}</script>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem("ab-theme"),f=localStorage.getItem("ab-fs");if(t)d.dataset.theme=t;if(f)d.dataset.fs=f}catch(e){}})();</script>
+<style>:root{--sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;--serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong",Georgia,serif;--mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+:root{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0;--fs:16px}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}}
+:root[data-theme="light"]{--bg:#f7f5ef;--fg:#1c1b19;--mute:#6b665c;--line:#e2dccf;--card:#fffdf8;--acc:#a8432a;--acc2:#2b5f8a;--code:#efebe1;--quote:#f1ece0}
+:root[data-theme="dark"]{--bg:#161513;--fg:#ebe6da;--mute:#a39d90;--line:#2f2c27;--card:#1c1b18;--acc:#e0896d;--acc2:#7fb0d8;--code:#23211d;--quote:#201e1a}
+:root[data-theme="sepia"]{--bg:#f4ecdc;--fg:#3b3127;--mute:#7a6a58;--line:#e0d3ba;--card:#faf4e8;--acc:#9c4a26;--acc2:#3d6a8a;--code:#ebe0c9;--quote:#efe5d2}
+:root[data-theme="green"]{--bg:#e3eddf;--fg:#22301f;--mute:#566650;--line:#c9d8c3;--card:#eef5eb;--acc:#8a3f22;--acc2:#2e6b4f;--code:#d6e4d0;--quote:#dae7d5}
+:root[data-theme="navy"]{--bg:#0f1a2b;--fg:#dde6f3;--mute:#93a4bd;--line:#23324a;--card:#15233a;--acc:#f0a07a;--acc2:#6cc4ff;--code:#1a2a44;--quote:#16243b}
+:root[data-fs="s"]{--fs:15px}
+:root[data-fs="m"]{--fs:16px}
+:root[data-fs="l"]{--fs:18px}
+:root[data-fs="xl"]{--fs:20px}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif}
+a{color:var(--acc)}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .in{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;font-size:14px}
+header.top .brand{font-weight:600;color:var(--fg);text-decoration:none;margin-right:auto}
+header.top a{text-decoration:none}
+.prefs{display:inline-flex;gap:4px;align-items:center}
+.prefs button,.prefs select,#nav-toggle{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;cursor:pointer}
+main{max-width:860px;margin:0 auto;padding:24px 16px 72px;overflow-wrap:anywhere}
+h1{font-size:1.75em;line-height:1.35;margin:8px 0 16px} h2{font-size:1.375em;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)} h3{font-size:1.125em;margin:28px 0 8px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+.layout main{margin:0;max-width:880px}
+nav.side{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:20px 8px 40px 16px;border-right:1px solid var(--line);font-size:14px;line-height:1.5}
+nav.side .h{font-weight:600;color:var(--mute);margin:4px 8px 8px;font-size:13px}
+nav.side a{display:block;padding:5px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+nav.side a:hover{background:var(--code)} nav.side a.cur{background:var(--quote);color:var(--acc);font-weight:600}
+nav.side a .n{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+#nav-toggle{display:none}
+@media (max-width:960px){.layout{display:block} nav.side{display:none;position:fixed;z-index:6;top:49px;left:0;bottom:0;width:min(300px,85vw);max-height:none;background:var(--bg);box-shadow:2px 0 12px rgba(0,0,0,.2)} nav.side.open{display:block} #nav-toggle{display:inline-block}}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:4px 0 12px}
+.run details{flex-basis:100%;margin:6px 0 0;font-size:.94em}
+img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff}
+blockquote{margin:16px 0;padding:10px 16px;background:var(--quote);border-left:3px solid var(--acc);border-radius:4px;color:var(--mute)}
+blockquote p{margin:4px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto} pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:12px 0;font-size:.94em}
+th,td{border:1px solid var(--line);padding:6px 10px;vertical-align:top} th{background:var(--code)}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0;background:var(--card)}
+details[open]{padding-bottom:10px} summary{cursor:pointer;color:var(--acc);font-weight:500}
+mjx-container{overflow-x:auto;overflow-y:hidden;max-width:100%}
+.btn{display:inline-block;margin:4px 8px 4px 0;padding:6px 14px;border:1px solid var(--acc);border-radius:999px;text-decoration:none;font-size:14px}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:16px 0}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover{border-color:var(--acc)} .card img{border:0;border-bottom:1px solid var(--line);border-radius:0;aspect-ratio:16/10;object-fit:contain;width:100%}
+.card .no{color:var(--mute);font-size:13px;padding:8px 12px 0} .card .t{padding:0 12px 12px;font-weight:500;line-height:1.5}
+.lead{font-size:1.06em;color:var(--mute)}
+footer{max-width:860px;margin:0 auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+.layout.has-toc{grid-template-columns:250px minmax(0,1fr) 210px;max-width:1340px}
+aside.otoc{position:sticky;top:49px;align-self:start;max-height:calc(100vh - 49px);overflow-y:auto;padding:28px 14px 40px 16px;border-left:1px solid var(--line);font-size:13px;line-height:1.5}
+aside.otoc .h{font-weight:600;color:var(--mute);font-size:12px;letter-spacing:.08em;margin:0 0 8px}
+aside.otoc a{display:block;padding:3px 0 3px 10px;color:var(--mute);text-decoration:none;border-left:2px solid transparent;margin-left:-2px}
+aside.otoc a:hover{color:var(--acc)} aside.otoc a.on{color:var(--acc);border-left-color:var(--acc)}
+aside.otoc .sep{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1240px){.layout.has-toc{grid-template-columns:250px minmax(0,1fr)} aside.otoc{display:none}}
+main>h1+blockquote,main>h1+.run+blockquote{border-left:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--line);padding:10px 0;font-size:.95em}
+nav.side a.cur{background:none;box-shadow:inset 2px 0 0 var(--acc);border-radius:0}
+
+body{font-family:var(--sans)}
+h1,h2,h3,header.top .brand{font-family:var(--serif)}
+h1{font-weight:700;letter-spacing:-.005em}
+h2{border-top:0;border-bottom:1px solid var(--line);padding:0 0 6px}
+.kick{font:600 12px/1.4 var(--sans);letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+.btn{border-radius:3px}
+.btn.p{background:var(--acc);color:var(--bg)!important}
+blockquote{background:none;border-left:2px solid var(--acc);border-radius:0}
+details{border-radius:4px}
+.card{border-radius:4px}
+.tag{display:inline-block;font:500 11.5px/1.5 var(--sans);padding:0 8px;border-radius:2px;border:1px solid var(--line);color:var(--mute);margin-right:4px;vertical-align:1px}
+.tag.hot{border-color:var(--acc);color:var(--acc)} .tag.focus{border-color:var(--acc2);color:var(--acc2)}
+
+.wk-nav{background:var(--card);border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.wk-nav .wk-in{max-width:1180px;margin:0 auto;padding:6px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.wk-nav a{color:var(--fg);text-decoration:none}
+.wk-nav a:hover{color:var(--acc)}
+.wk-nav .wk-home{font-weight:700;letter-spacing:.02em}
+.wk-nav .wk-home::before{content:"◆ ";color:var(--acc)}
+.wk-nav .wk-links{display:flex;flex-wrap:wrap;gap:2px 12px}
+.wk-nav .wk-links a.on{color:var(--acc);font-weight:600}
+.wk-nav .wk-crumbs{color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 160px}
+.wk-nav .wk-crumbs a{color:var(--mute)} .wk-nav .wk-crumbs a:hover{color:var(--acc)}
+.wk-nav .wk-crumbs .sep{margin:0 5px;opacity:.6}
+.wk-gh{display:inline-flex;gap:6px;align-items:center;margin-left:auto}
+.wk-gh img{display:block;height:20px;border:0;border-radius:0;background:none}
+.wk-foot{max-width:860px;margin:32px auto 8px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
+.wk-foot .wk-q{font-weight:600;margin-right:4px}
+.wk-foot a{text-decoration:none}
+.wk-foot .wk-gh{margin-left:0}
+@media (max-width:640px){.wk-nav .wk-crumbs{flex-basis:100%;order:3}.wk-gh{margin-left:0}}
+</style>
+<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true,processEnvironments:true}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+</head><body>
+<nav class="wk-nav" aria-label="全站导航"><div class="wk-in"><a class="wk-home" href="https://wikieden.github.io/" title="回到个人主页">wikieden</a><span class="wk-links"><a href="https://wikieden.github.io/ai-books/" class="on">知识</a><a href="https://wikieden.github.io/ai-books/routes/">路线</a><a href="https://wikieden.github.io/ai-books/graph/">图谱</a><a href="https://wikieden.github.io/ai-books/radar/">研究</a><a href="https://wikieden.github.io/projects/">工程</a><a href="https://wikieden.github.io/#about">关于</a></span><span class="wk-crumbs"><a href="https://wikieden.github.io/ai-books/">知识</a><span class="sep">/</span><a href="../index.html">具身智能与多模态推理引擎</a><span class="sep">/</span><span>第 26 章 · EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面</span></span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span></div></nav>
+<header class="top"><div class="in">
+<button type="button" id="nav-toggle" aria-label="打开章节列表">☰ 章节</button><a class="brand" href="../index.html">具身智能与多模态推理引擎</a>
+<a href="../lessons/index.html">讲义目录</a>
+<a href="../animations/index.html">动画</a>
+<a href="../review.html">复习卡片</a>
+<a href="../lessons/appendix-glossary.html">缩写表</a>
+<a href="https://wikieden.github.io/ai-books/glossary.html">全局词汇</a>
+<a href="https://wikieden.github.io/ai-books/routes/">学习路线</a>
+<a href="https://wikieden.github.io/ai-books/">← 全部讲义书</a>
+<span class="prefs" title="字号与主题"><button type="button" data-fs-step="-1" aria-label="字号变小">A−</button><button type="button" data-fs-step="1" aria-label="字号变大">A+</button><select id="ab-theme" aria-label="主题色"><option value="">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option><option value="sepia">米黄护眼</option><option value="green">豆沙绿护眼</option><option value="navy">夜蓝</option></select></span>
+</div></header>
+<div class="layout has-toc"><nav class="side" aria-label="章节"><div class="h">具身智能与多模态推理引擎</div><a href="index.html">讲义目录</a><a href="01-why-multimodal-engine.html"><span class="n">1</span>为什么具身与多模态需要专门的推理引擎：三段异构图、p99 硬时限与五倍加速栈</a><a href="02-graph-ir-and-fusion.html"><span class="n">2</span>计算图 IR 与图优化：PyTorch → ONNX / TensorRT / torch.compile</a><a href="03-runtime-cuda-graph.html"><span class="n">3</span>运行时零开销：CUDA Stream、CUDA Graph 与显存池</a><a href="04-llm-engine-core.html"><span class="n">4</span>LLM 引擎核心解剖：PagedAttention、Continuous Batching 与 RadixAttention</a><a href="05-vision-encoder-pipeline.html"><span class="n">5</span>多路相机预处理与 ViT 视觉编码引擎</a><a href="06-vision-token-pruning.html"><span class="n">6</span>视觉 Token 压缩、剪枝与跨帧缓存</a><a href="07-multimodal-prefill-cache.html"><span class="n">7</span>多模态前缀融合与 VLM Prefill 优化</a><a href="08-epd-disaggregation.html"><span class="n">8</span>多模态特征解耦：Encoder-Prefill-Decode（EPD）分离架构</a><a href="09-action-head-profiles.html"><span class="n">9</span>四类动作头的推理画像：自回归、并行回归、扩散与 Flow Matching</a><a href="10-kv-freeze-action-expert.html"><span class="n">10</span>联合注意力与 KV Cache 冻结：π0 / 动作专家引擎拆解</a><a href="11-diffusion-flow-acceleration.html"><span class="n">11</span>扩散 / Flow 动作头加速：少步采样、特征缓存与整段 Graph 编译</a><a href="12-operator-precision-and-quant-kernels.html"><span class="n">12</span>算子精度优化与混合精度量化内核</a><a href="13-posttrain-infer-mismatch-and-badcases.html"><span class="n">13</span>后训练与推理的算子对应关系 &amp; 算子精度 Badcase 诊所</a><a href="14-speculative-and-parallel-decoding.html"><span class="n">14</span>投机解码与并行解码在具身模型上的实操</a><a href="15-dual-system-scheduling.html"><span class="n">15</span>高低频双系统调度：慢想快做的多进程引擎与 GPU 资源隔离</a><a href="16-async-rtc-engine.html"><span class="n">16</span>异步推理与动作块平滑衔接：RTC 与流水线引擎</a><a href="17-cloud-edge-engine.html"><span class="n">17</span>端云协同推理架构：云端大脑 + 本地小脑与双流通信</a><a href="18-world-model-realtime-engine.html"><span class="n">18</span>视频世界模型与 WAM 的实时推理引擎</a><a href="19-engine-landscape-comparison.html"><span class="n">19</span>常用经典开源推理引擎全景与源码对照</a><a href="20-profiling-and-p99-debugging.html"><span class="n">20</span>端到端性能剖析与排障：Nsight Systems、Timeline、p99 与逐层数值对账</a><a href="21-production-stacks-case-study.html"><span class="n">21</span>真实工业栈解剖：openpi、GR00T 2 与 LeRobot 异步推理栈</a><a href="22-paradigm-diff-ar-vs-flow.html"><span class="n">22</span>不同模型流派的推理优化差异（一）：纯自回归 / Thinking VLA vs 扩散与 Flow 动作专家</a><a href="23-paradigm-diff-wam-vs-edge.html"><span class="n">23</span>不同模型流派的推理优化差异（二）：视频世界模型 WAM vs 纯端侧小模型 / 隐空间策略</a><a href="24-multi-service-gpu-npu-scheduling.html"><span class="n">24</span>多服务共存与异构算力（GPU + NPU / DLA）调度规划：当 Isaac ROS、GR00T 2 与 ASR/TTS 同机抢卡</a><a href="25-ideal-embodied-engine-rfc.html"><span class="n">25</span>理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="26-embodiedrt-overview-and-data-plane.html" class="cur"><span class="n">26</span>EmbodiedRT 源码精读（一）：11-Crate 工作空间与零开销数据面</a><a href="27-embodiedrt-realtime-orchestrator-bus.html"><span class="n">27</span>EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班</a><a href="28-embodiedrt-paradigms-and-parity.html"><span class="n">28</span>EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁</a><a href="29-embodiedrt-thor-benchmarks-and-roadmap.html"><span class="n">29</span>EmbodiedRT 源码精读（四）：Jetson Thor 真机实测与 v0.2→v1.0 演进</a><a href="appendix-glossary.html">附录 · 缩写与术语表</a></nav><main>
+<h1 id="26-embodiedrt-11-crate">第 26 章 · <code>EmbodiedRT</code> 源码精读（一）：11-Crate 工作空间与零开销数据面</h1><div class="run"><a class="btn" href="../animations/26-embodiedrt-data-plane.html">▶ 打开本章可交互动画</a><a class="btn" href="https://colab.research.google.com/github/wikieden/embodied-inference-engines/blob/main/code/notebooks/ch26_embodiedrt_data_plane.ipynb" target="_blank" rel="noopener">在 Colab 运行本章代码</a><a class="btn" href="../code/notebooks/ch26_embodiedrt_data_plane.ipynb" download>下载 notebook</a><details><summary>本地运行</summary><pre><code>git clone https://github.com/wikieden/embodied-inference-engines
+cd embodied-inference-engines/code/notebooks
+pip install jupyterlab torch numpy
+jupyter lab ch26_embodiedrt_data_plane.ipynb</code></pre><p>也可以下载后直接用 VS Code 打开 .ipynb 运行。需要 GPU 的章节在 Colab 里选「代码执行程序 → 更改运行时类型 → GPU」。</p></details></div>
+<blockquote>
+<p>本章回答：第 25 章我们画出了理想具身运行时 <code>EmbodiedRT</code> 的 RFC 蓝图；如今 <strong><code>EmbodiedRT v0.1.0</code></strong> 已经用 Rust 2024 Workspace 写了出来，在 Jetson Thor（Blackwell <code>sm_110a</code>）上实测的能效比也高于 TensorRT。它是如何把 11 个 crate 拆成“默认零 CMake / 零 C++ / 零 Python”的？底层 <code>ert-tensor</code>、<code>ert-kernels</code>、<code>ert-trt-sys</code> 和 <code>ert-kv</code> 的数据面代码到底是怎么消除运行时 <code>malloc</code> 并用上 Blackwell <code>MXFP8</code> 算力的？<br />
+讲解日期：2026-12-20 · 上一章：<a href="../lessons/25-ideal-embodied-engine-rfc.html">第 25 章 理想具身专用推理引擎架构蓝图</a> · 下一章：<a href="../lessons/27-embodiedrt-realtime-orchestrator-bus.html">第 27 章 <code>EmbodiedRT</code> 确定性控制面与零拷贝总线</a><br />
+对应源码：<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-tensor/src"><code>ert-tensor</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-kernels/src"><code>ert-kernels</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-kv/src"><code>ert-kv</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-trt-sys/src"><code>ert-trt-sys</code></a>（本章按 <code>v0.1.0</code> 标签讲）<br />
+本章缩写：MXFP8 = Microscaling Floating Point 8（微缩放 / 8 位浮点，Blackwell 原生 32 元素共享 <code>UE8M0</code> 缩放因子格式 <code>VEC32_UE8M0</code>）；NVRTC = NVIDIA Runtime Compilation（NVIDIA 运行时 CUDA 编译库）；Workspace = Cargo 多包工作空间；DLA = Deep Learning Accelerator（Jetson 片上深度学习加速器）；Zero-Clone = 零克隆复用。全部缩写见 <a href="../lessons/appendix-glossary.html">附录 · 缩写与术语表</a>。</p>
+</blockquote>
+<h2 id="_1">讲解</h2>
+<h3 id="11-crate-rust-2026-12-20">第一步：为什么做成 11 个独立 Crate？——默认纯 Rust 零依赖的工程边界（2026-12-20）</h3>
+<p><strong>类比：造一台能换装不同发动机的模块化底盘——在没有 NVIDIA 显卡的 Mac 笔记本上就能离线跑通全部逻辑单元测试，到了 Jetson Thor 上再按需开启 CUDA / TensorRT / Blackwell 特性开关。</strong></p>
+<p>传统 C++/CUDA 推理框架（如 TensorRT-LLM、vLLM C++ 扩展）最大的研发痛点是：<strong>拉下代码要先对齐 CMake、CUDA Toolkit 与 PyTorch ABI 版本，换一台没有 NVIDIA 显卡的 Mac 往往编译不过</strong>。<code>EmbodiedRT v0.1.0</code> 用单一 Cargo Workspace（Rust 2024 Edition）彻底把依赖树劈成<strong>两层</strong>：</p>
+<ol>
+<li><strong>核心 10 个默认纯 Rust Crate</strong>（零 CMake、零 C++、零 LLVM、零 Python，<code>cargo test --workspace</code> 在 macOS / Linux 离线可跑）：
+   - <strong>数据面（本章重点）</strong>：<code>ert-tensor</code>（静态显存池 + 单流 <code>CudaGraphPool</code> + <code>cublasLt</code>）、<code>ert-kernels</code>（训推同核预处理 + FP32 累加 Norm/RoPE/Attention/ReGLU + <code>--features cutile</code>）、<code>ert-kv</code>（四模式 KV 引擎）、<code>ert-trt-sys</code>（可选 <code>--features tensorrt</code> 接入 TensorRT 10 <code>enqueueV3</code> + DLA）；
+   - <strong>控制面与通信面（第 27 章）</strong>：<code>ert-realtime</code>（50 Hz <code>MultiDofRtcQueue</code> + 300 ms 看门狗）、<code>ert-orchestrator</code>（P0–P2 MPS/DLA 排班）、<code>ert-bus</code>（零拷贝 <code>ShmCameraRing</code> + Zenoh/NITROS 描述符）；
+   - <strong>模型与治理面（第 28 章）</strong>：<code>ert-paradigms</code>（4 大范式 + 8+ 开源模型适配器）、<code>ert-parity</code>（逐层 SNR + GRPO/PPO RL KL 门禁）、<code>ert-cli</code>（<code>demo | audit | plan | soak | inspect</code>）。</li>
+<li><strong>独立外部绑定 Crate（<code>ert-py</code>）</strong>：基于 PyO3 的无 GIL Python 接口，特意<strong>不放入默认 workspace</strong>，避免强绑 Python 环境，让机载 C++/Rust 产线镜像保持极小体积与零 GIL。</li>
+</ol>
+<p><img alt="EmbodiedRT 11-Crate 工作空间分层架构" src="../figures/26-embodiedrt-crates-arch.png" />
+<em>图 26-1 · EmbodiedRT v0.1.0 的 11-Crate 模块边界：默认纯 Rust 零依赖即可完成全链路验证，CUDA / Blackwell MXFP8 / TensorRT / PyO3 均以可插拔 Feature 挂载。</em></p>
+<p><strong>一句话</strong>：先用 11-Crate 物理隔离“具身确定性运行时”与“硬件计算后端”，才能既能在任何机器上离线开发，又能在 Jetson Thor 上按需打开硬件后端。</p>
+<hr />
+<h3 id="ert-tensor-ert-kernels-malloc-cuda-graph-blackwell-mxfp82026-12-20">第二步：<code>ert-tensor</code> 与 <code>ert-kernels</code>——零 <code>malloc</code> 静态显存池、单流 CUDA Graph 与 Blackwell <code>MXFP8</code>（2026-12-20）</h3>
+<p>打开 <code>crates/ert-tensor/src/lib.rs</code> 与 <code>cuda.rs</code>，可以看到 <code>EmbodiedRT</code> 是如何把第 3 章和第 12 章的纸面原则写成代码的：</p>
+<ol>
+<li><strong>启动期一次分配的静态显存池</strong>：
+   - CPU/抽象层提供 <code>StaticMemoryPool</code> 与 <code>StaticByteArena</code>，GPU 层提供 <code>CudaMemoryArena</code>：所有激活缓冲区在模型加载期按对齐偏移量一次性切好；
+   - 50 Hz 闭环运行期间，<code>TelemetryRing</code> 逐拍记录运行时分配次数，要求 <code>max_runtime_allocs == 0</code>，这样就不会出现 <code>cudaMalloc</code> 引发的 p99 毛刺。</li>
+<li><strong>单流分桶 <code>CudaGraphPool</code>（<code>GraphBucketKey</code>）</strong>：
+   - 把第 2 章的静态分桶与第 3 章的 CUDA Graph 结合成 <code>HashMap&lt;GraphBucketKey, CudaGraph&gt;</code>，并把 <strong>Action Expert 整段 4–10 步 ODE 循环展开录进同一张单流图</strong>；
+   - 这是 <code>EmbodiedRT BF16</code> 在 Jetson Thor 上跑 <code>π0.5</code>（<code>40.08 ms</code>）比 NVIDIA TensorRT <code>10.16.2</code>（<code>56.34 ms</code>）快 <strong>1.41×</strong> 的主要原因——<code>trtexec</code> 执行的是单步静态图，要调 10 次，没法跨步常量折叠 <code>AdaRMSNorm</code> 时间步 MLP，而 <code>EmbodiedRT</code> 把整段 10 步 ODE 录在同一张 Graph 里。</li>
+<li><strong>Blackwell 原生 Group-32 <code>MXFP8</code>（<code>VEC32_UE8M0</code>）与 FP32 累加防线</strong>：
+   - 在 <code>ert-kernels/src/cutile_tile.rs</code> 与 <code>cuda_nvrtc.rs</code> 中，除了标准 <code>BF16</code> 和 Per-Tensor <code>FP8-E4M3</code>，<code>EmbodiedRT</code> 原生实现了 Blackwell 架构专属的 <strong>Microscaling FP8（<code>BlockScaleFormat::Mxfp8Group32</code>，对应 cuBLASLt 的 <code>VEC32_UE8M0</code>）</strong>：每 32 个连续元素共享一个 8-bit 纯指数缩放因子 <code>UE8M0</code>；
+   - 遇到 <code>Motubrain 2.0 Nano</code> 这类带 <code>ReGLU</code> 剧烈异常值的架构时，普通 Per-Tensor FP8 的 SNR 跌到 <code>27.37 dB</code>（过不了 30 dB 门禁），而 <strong>Group-32 <code>MXFP8</code></strong> 把单个异常值的影响限制在 32 元素的小块内，逐层 SNR 回到 <strong><code>32.92 dB</code></strong>，延迟从 <code>BF16</code> 的 <code>87.67 ms</code> 压到 <strong><code>73.05 ms</code>（13.7 Hz）</strong>。注意 <code>32.92 dB</code> 是<strong>逐层</strong>审计值，总榜对端到端输出只给了余弦 <code>0.9990</code>、没给端到端 SNR，两者不能混着比；
+   - 为什么分小块有用？浮点 8 位本身能表示约 5 个数量级，异常值要大到几万倍，才会把普通元素挤进精度最差的次正规区。本章代码用合成数据算过：异常值是普通元素的 1,000 倍时，整张量 <code>FP8</code> 仍有约 31 dB，而同样条件的 <code>INT8</code> 已经完全失真；到 10 万倍时整张量 <code>FP8</code> 也明显下降，Group-32 只有和异常值同组的 31 个元素受影响；
+   - 与此同时，<code>ert-kernels/src/norm.rs</code> 强制所有 <code>RMSNorm</code> / <code>LayerNorm</code> / <code>Softmax</code> / <code>RoPE</code> / ODE 积分状态保持 <strong>FP32 累加器</strong>，避免 FP16 溢出成 <code>NaN</code>。</li>
+</ol>
+<p><img alt="Per-Tensor FP8 vs Blackwell Group-32 MXFP8 精度与延迟对比" src="../figures/26-mxfp8-vs-fp8.png" />
+<em>图 26-2 · 在 Motubrain 2.0 Nano（含 ReGLU 异常值）上，Per-Tensor FP8 被异常值拉大全张量的缩放因子，跌破 30 dB 门禁线；Blackwell 原生 Group-32 MXFP8 把误差隔离在 32 元素微块内，逐层 SNR 过线，延迟 73.05 ms。</em></p>
+<p><strong>一句话</strong>：<code>ert-tensor</code> 用静态显存池和整段 ODE <code>CudaGraphPool</code> 锁死确定性，<code>ert-kernels</code> 用 FP32 累加防线与 Blackwell Group-32 <code>MXFP8</code> 在低精度下保住高信噪比。</p>
+<hr />
+<h3 id="ert-kv-kv-ert-trt-sys-2026-12-20">第三步：<code>ert-kv</code> 四模式 KV 引擎与可选 <code>ert-trt-sys</code> 后端（2026-12-20）</h3>
+<p>不同模型流派对 KV Cache 的内存访问模式完全不同（第 4、7、10、18 章）。<code>crates/ert-kv/src/lib.rs</code> 没有只写一套缓存，而是用几个专门的结构体对应四种访问模式：</p>
+<table>
+<thead>
+<tr>
+<th><code>ert-kv</code> 核心结构体</th>
+<th>对应模型流派</th>
+<th>内存布局与零开销设计</th>
+<th>解决的核心痛点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>PagedBlockTable</code></strong></td>
+<td>自回归 / Thinking VLA</td>
+<td>固定大小的物理块按需映射（块大小由 <code>new(total_blocks, block_size)</code> 指定）</td>
+<td>减少变长思考链的显存碎片</td>
+</tr>
+<tr>
+<td><strong><code>ZeroClonePrefixCache</code> / <code>RadixPrefixCache</code></strong></td>
+<td>多轮 Agent / 静态指令</td>
+<td>多模态内容指纹 <code>PrefixKey</code> + 引用计数零克隆</td>
+<td>静态指令与参考图跨帧复用，不重算</td>
+</tr>
+<tr>
+<td><strong><code>FrozenKvWorkspace</code></strong></td>
+<td>Flow Action Expert（π0 / GR00T）</td>
+<td>预分配 <code>[prefix + action]</code> 连续静态槽，尾插原地覆写</td>
+<td>省掉每步 <code>torch.cat</code> 拷贝，地址固定，能录进 CUDA Graph</td>
+</tr>
+<tr>
+<td><strong><code>RollingKvWindow</code></strong></td>
+<td>视频世界模型 WAM（Cosmos / GR00T 2）</td>
+<td>第 0 帧 Attention Sink 常驻 + 环形指针取模覆写</td>
+<td>长时间运行时 KV 大小不变，每次追加 <span class="arithmatex">\(O(1)\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>而当某些老旧子图或 Jetson 片上 <strong>DLA（Deep Learning Accelerator）</strong> 更适合直接跑 TensorRT <code>.engine</code> 时，只需编译期打开 <code>--features tensorrt</code>，<code>ert-trt-sys</code> 里的 <code>TrtEngineRunner</code> 便通过 TensorRT 10 的 <code>enqueueV3</code> 零拷贝接入同一条 CUDA Stream，上层控制面代码不用改。</p>
+<p><strong>场景代码</strong>（按 <code>v0.1.0</code> 源码里的真实函数写的最小用法，CPU 上就能编译）：</p>
+<pre><code class="language-rust">use ert_kv::{FrozenKvWorkspace, RollingKvWindow};
+use ert_tensor::StaticMemoryPool;
+
+fn main() {
+    // 1. 启动期一次分配好，控制循环里只移动游标，不再 malloc
+    let mut pool = StaticMemoryPool::with_capacity(16 * 1024 * 1024);   // 单位是 f32 个数
+    let tick = pool.mark();                                             // 记住每拍的起点
+    let actions = pool.alloc_slice(50 * 7).expect(&quot;池子不够大&quot;);         // 50 步 × 7 自由度
+    actions.fill(0.0);
+    pool.reset_to(tick);                                                // 一拍结束，整段退回
+
+    // 2. Flow Action Expert：前 800 个位置写一次就冻结，去噪每步只覆写尾部 50 个
+    let mut frozen = FrozenKvWorkspace::new(800, 50);
+    frozen.freeze_prefix(&amp;vec![0.5; 800]);
+    for step in 0..10 {
+        frozen.update_action_tail(&amp;vec![step as f32; 50]);              // 原地覆写，没有 cat
+    }
+    assert_eq!(frozen.view().len(), 850);
+
+    // 3. 视频世界模型：第 0 帧固定住，后面的窗口写满后从最老的位置覆写
+    let (sink, window, dim) = (4, 8, 16);
+    let mut ring = RollingKvWindow::new(sink, window, dim);
+    ring.set_sink(&amp;vec![1.0; sink * dim]);
+    for t in 0..100 {
+        ring.push_window_token(&amp;vec![t as f32; dim]);
+    }
+    assert_eq!(ring.active_tokens(), sink + window);                    // 推 100 次，大小不变
+}
+</code></pre>
+<p><strong>一句话</strong>：按访问模式给每个流派配一种 KV 结构体，再把 TensorRT 做成可插拔的 <code>ert-trt-sys</code> 后端，数据面就能既固定又好换。</p>
+<hr />
+<h3 id="embodiedrt-kv-mxfp8">动画演示：<code>EmbodiedRT</code> 数据面四模式 KV 与 MXFP8 微缩放</h3>
+<p><img alt="EmbodiedRT 数据面架构与 MXFP8 微缩放" src="../animations/26-embodiedrt-data-plane.gif" /></p>
+<p>可交互版：<a href="../animations/26-embodiedrt-data-plane.html">animations/26-embodiedrt-data-plane.html</a>（拖动<strong>异常值通道幅值滑块</strong>，实时对比 Per-Tensor FP8 与 Blackwell Group-32 MXFP8 的 SNR 表现）</p>
+<p><strong>怎么看</strong>：
+1. 点播放，看同一组带异常值的数字分别用“整张量一个缩放因子”和“每 32 个一个缩放因子”量化，误差落在哪里；
+2. 拖动异常值滑块：异常值越大，Per-Tensor 的 SNR 掉得越多，Group-32 基本不动。动画里的数字是页面现场用合成数据算的，用来看趋势，不是真机权重的 SNR。</p>
+<hr />
+<h2 id="_2">练习与作答记录</h2>
+<p><strong>题 1</strong>（第一步 · 工作空间解耦）：为什么 <code>EmbodiedRT</code> 刻意把 <code>ert-py</code>（PyO3 Python 绑定）移出默认 Rust Workspace，并且把 TensorRT 做成可选 <code>--features tensorrt</code>？这对机载机器人量产部署与跨平台 CI 分别带来什么好处？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 2</strong>（第二步 · Group-32 <code>MXFP8</code>）：同样是 8-bit 浮点，为什么 <code>Motubrain 2.0 Nano</code>（含 <code>ReGLU</code> 异常值）用 Per-Tensor FP8 时 SNR 跌到 <code>27.37 dB</code> 未过门禁，换成 Blackwell <code>MXFP8 (VEC32_UE8M0)</code> 逐层 SNR 就能回到 <code>32.92 dB</code>？每个 32 元素块多付出的元数据存储开销占权重字节的百分之多少？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<p><strong>题 3</strong>（第三步 · 四模式 KV）：如果你在 <code>EmbodiedRT</code> 上接入一个“先自回归思考 15 词，再走 10 步 Flow 动作专家”的混合 VLA（类似 Gemini Robotics 1.5），需要组合 <code>ert-kv</code> 里的哪两个结构体？</p>
+<blockquote>
+<p>作答：（待作答）</p>
+</blockquote>
+<hr />
+<h2 id="_3">口诀</h2>
+<blockquote>
+<p>十一箱块边界清，纯锈离线秒编行；<br />
+静池零配单流图，十步微分一气成；<br />
+微块三二锁异值，黑井八位稳过门；<br />
+四模键值各归位，特软降格作插件。</p>
+</blockquote>
+<hr />
+<h2 id="_4">本章复习卡片</h2>
+<p><a href="../review.html">IE76</a>、<a href="../review.html">IE77</a>、<a href="../review.html">IE78</a></p>
+<hr />
+<h2 id="_5">附录 · 延伸阅读</h2>
+<h3 id="_6">推荐阅读</h3>
+<table>
+<thead>
+<tr>
+<th>读什么</th>
+<th>读哪里</th>
+<th>读它为了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>★ <code>EmbodiedRT</code> 数据面源码</td>
+<td><a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-tensor/src"><code>ert-tensor</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-kernels/src"><code>ert-kernels</code></a>、<a href="https://github.com/wikieden/EmbodiedRT/tree/v0.1.0/crates/ert-kv/src"><code>ert-kv</code></a></td>
+<td>逐行对照 <code>StaticMemoryPool</code>、<code>CudaGraphPool</code>、<code>cutile_tile</code> 与 <code>FrozenKvWorkspace</code> 实现</td>
+</tr>
+<tr>
+<td><code>EmbodiedRT</code> 架构说明</td>
+<td><a href="https://github.com/wikieden/EmbodiedRT/blob/v0.1.0/README_CN.md"><code>README_CN.md</code></a></td>
+<td>核对 11 个 Crate 的分工</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">数学原理</h3>
+<ul>
+<li><strong>微块量化信噪比增益</strong>：将每张量单一缩放因子细分为每 <span class="arithmatex">\(G = 32\)</span> 元素独立缩放因子 <code>UE8M0</code>，局部异常值 <span class="arithmatex">\(x_{\max}\)</span> 只影响同组的 <span class="arithmatex">\(G\)</span> 个元素（占 <span class="arithmatex">\(N\)</span> 个元素的 <span class="arithmatex">\(G/N\)</span>），元数据开销仅增加 <span class="arithmatex">\(1/32 = 3.125\%\)</span> 字节。</li>
+</ul>
+<h3 id="_8">公式清单</h3>
+<table>
+<thead>
+<tr>
+<th>公式</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\text{Overhead}_{\text{MXFP8}} = 1 / 32 = 3.125\%\)</span></td>
+<td>Group-32 <code>UE8M0</code> 缩放因子的额外存储开销</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\text{Alloc}_{\text{runtime}} = 0\)</span></td>
+<td>50 Hz 闭环确定性运行时内存分配铁律</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">代码对照：把本章的数字用代码算一遍</h3>
+<blockquote>
+<p>代码在 <code>inference-engines/solutions/chapter-code/ch26_embodiedrt_data_plane.py</code>，测试在 <code>tests/test_ch26_29.py</code>，notebook 在 <code>notebooks/ch26_embodiedrt_data_plane.ipynb</code>。</p>
+</blockquote>
+<p><strong>讲义 ↔ 代码</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>讲义</th>
+<th>公式</th>
+<th>写法</th>
+<th>跑出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第二步 · MXFP8 开销与精度</td>
+<td><span class="arithmatex">\(1/32 = 3.125\%\)</span> + 异常值 SNR</td>
+<td><code>mxfp8_vs_pertensor_snr()</code></td>
+<td>异常值 1,000 倍：INT8 <code>0.0 dB</code>、FP8 <code>31.5 dB</code>；10 万倍：FP8 <code>18.1 dB</code>，MXFP8 其他组仍 <code>31.6 dB</code>、同组 <code>16.7 dB</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>自己改一改</strong>：把 <code>outlier_scale</code> 从 <code>100_000</code> 调到 <code>1_000_000</code>，看整张量 FP8 还剩多少 dB，MXFP8 的“其他组”会不会跟着掉。</p><nav class="pager"><a href="25-ideal-embodied-engine-rfc.html">← 第 25 章 · 理想具身专用推理引擎架构设计（RFC 级蓝图 + 本机 Mini 原型）</a><a href="27-embodiedrt-realtime-orchestrator-bus.html">第 27 章 · EmbodiedRT 源码精读（二）：确定性控制面、零拷贝总线与混部排班 →</a></nav>
+</main><aside class="otoc" aria-label="本页目录"><div class="h">本页</div><a href="#_1">讲解</a><a href="#_2">练习与作答记录</a><a href="#_3">口诀</a><a href="#_4">本章复习卡片</a><a href="#_5">附录 · 延伸阅读</a><div class="sep"><div class="h">在图谱里</div><a href="https://wikieden.github.io/ai-books/graph/#c:infer:26-embodiedrt-overview-and-data-plane">本章的概念和跨书链接 →</a><a href="https://wikieden.github.io/ai-books/routes/">它在哪条学习路线上 →</a></div></aside></div>
+<div class="wk-foot"><span class="wk-q">觉得有用？</span><span class="wk-gh"><a href="https://github.com/wikieden/embodied-inference-engines" title="在 GitHub 上给 embodied-inference-engines 点星"><img src="https://img.shields.io/github/stars/wikieden/embodied-inference-engines?style=social&amp;label=Star" alt="Star" loading="lazy"></a><a href="https://github.com/wikieden" title="在 GitHub 上关注 wikieden"><img src="https://img.shields.io/github/followers/wikieden?style=social&amp;label=Follow" alt="Follow" loading="lazy"></a></span><a href="https://wikieden.github.io/">← 回个人主页</a></div>
+<footer>来自个人学习仓库的对话讲义，含练习作答记录。源码：<a href="https://github.com/wikieden/embodied-inference-engines">github.com/wikieden/embodied-inference-engines</a>。更多讲义书：<a href="https://wikieden.github.io/ai-books/">Physical AI 0-1-♾️（合集）</a><br>联系与合作：<a href="mailto:wikieden@gmail.com">wikieden@gmail.com</a>（讲义勘误与建议、课程 / 企业内训、内容合作与转载授权）· 赞助请发邮件联系</footer>
+<script>(function(){var d=document.documentElement,K=["s","m","l","xl"];
+function save(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var s=document.getElementById("ab-theme");if(s){s.value=d.dataset.theme||"";s.onchange=function(){if(s.value)d.dataset.theme=s.value;else delete d.dataset.theme;save("ab-theme",s.value)}}
+document.querySelectorAll("[data-fs-step]").forEach(function(b){b.onclick=function(){var i=K.indexOf(d.dataset.fs||"m")+(+b.dataset.fsStep);i=Math.max(0,Math.min(K.length-1,i));d.dataset.fs=K[i];save("ab-fs",K[i])}});
+var nb=document.getElementById("nav-toggle"),side=document.querySelector("nav.side");if(nb&&side){nb.onclick=function(){side.classList.toggle("open")}}
+var cur=side&&side.querySelector(".cur");if(cur)cur.scrollIntoView({block:"center"});
+})();</script><script>(function(){var t=document.querySelector("aside.otoc");if(!t||!("IntersectionObserver" in window))return;
+var as=[].slice.call(t.querySelectorAll('a[href^="#"]')),m={};as.forEach(function(a){m[decodeURIComponent(a.hash.slice(1))]=a});
+var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&m[e.target.id]){as.forEach(function(a){a.classList.remove("on")});m[e.target.id].classList.add("on")}})},{rootMargin:"0px 0px -70% 0px"});
+document.querySelectorAll("main h2[id]").forEach(function(h){io.observe(h)})})();</script>
+</body></html>

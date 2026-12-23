@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh"><head><meta name="description" content="第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁：《具身智能与多模态推理引擎》第 28 章 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<link rel="canonical" href="https://wikieden.github.io/embodied-inference-engines/animations/28-embodiedrt-paradigms-parity.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="wikieden">
+<meta property="og:title" content="第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁 · 具身智能与多模态推理引擎">
+<meta property="og:description" content="第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁：《具身智能与多模态推理引擎》第 28 章 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<meta property="og:url" content="https://wikieden.github.io/embodied-inference-engines/animations/28-embodiedrt-paradigms-parity.html">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁 · 具身智能与多模态推理引擎">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://wikieden.github.io/embodied-inference-engines/og.png">
+<meta name="twitter:title" content="第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁 · 具身智能与多模态推理引擎">
+<meta name="twitter:description" content="第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁：《具身智能与多模态推理引擎》第 28 章 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LearningResource","name":"第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁","url":"https://wikieden.github.io/embodied-inference-engines/animations/28-embodiedrt-paradigms-parity.html","description":"第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁：《具身智能与多模态推理引擎》第 28 章 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁的可交互动画，可以播放自动演示、单步推进、拖动参数看结果怎么变。","learningResourceType":"interactive simulation","inLanguage":"zh-CN","isPartOf":{"@id":"https://wikieden.github.io/embodied-inference-engines/#book"},"author":{"@id":"https://wikieden.github.io/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"讲义书合集","item":"https://wikieden.github.io/ai-books/"},{"@type":"ListItem","position":2,"name":"具身智能与多模态推理引擎","item":"https://wikieden.github.io/embodied-inference-engines/"},{"@type":"ListItem","position":3,"name":"动画","item":"https://wikieden.github.io/embodied-inference-engines/animations/"},{"@type":"ListItem","position":4,"name":"第 28 章 · 四个模型怎么过门禁 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁"}]}]}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交互动画：第 28 章 · 四个模型怎么过门禁</title><link rel="stylesheet" href="anim.css">
+<style>svg text.big{font-size:14px;font-weight:600}svg text.cap{font-size:15px;font-weight:600}</style></head>
+<body><main>
+<h1>第 28 章 · 同样是 FP8，为什么有的放行有的拦下？</h1>
+<p class="sub">配套讲义：<a href="../lessons/28-embodiedrt-paradigms-and-parity.html">第 28 章 · EmbodiedRT 源码精读（三）：四流派模型插件与训推/RL 一致性门禁</a>。四个开源模型在 Jetson Thor 上的实测 SNR（EmbodiedRT v0.1.0 报告）。</p>
+<div class="panel"><svg id="sv" viewBox="0 0 680 340"></svg></div>
+<div class="row"><button id="play">▶ 播放</button><button id="step">→ 单步</button><button id="reset">↺ 从头开始</button></div>
+<div class="row"><label for="m">切换模型</label><input type="range" id="m" min="1" max="4" step="1" value="1"><span id="mv">GR00T N1.7-3B</span></div>
+<p class="note">看点：先试 FP8，量出 SNR，再决定放行还是换格式。Motubrain 的 32.92 dB 是逐层审计值，端到端只公布了余弦 0.9990。</p>
+</main>
+<script src="anim.js"></script>
+<script>
+const sv=$('sv');
+const D=[
+ {n:'GR00T N1.7-3B',f:'FP8-E4M3',s:38.27,ok:1,p:'FP8-E4M3',ps:38.27,ms:25.35,w:'4 步去噪，激活分布规整'},
+ {n:'SmolVLA 16L',f:'FP8-Mixed',s:30.01,ok:1,p:'FP8-Mixed',ps:30.01,ms:12.74,w:'边界层留 BF16；离红线只有 0.01 dB'},
+ {n:'π0.5 18L',f:'整张量 FP8',s:17.25,ok:0,p:'BF16',ps:37.54,ms:40.08,w:'18 层 × 10 步 = 180 个块，误差一路累积'},
+ {n:'Motubrain 2.0 Nano',f:'整张量 FP8',s:27.37,ok:0,p:'MXFP8 · 逐层值',ps:32.92,ms:73.05,w:'ReGLU 有异常值，换成每 32 个一组缩放'}];
+let k=0;const X=v=>170+v/45*400;
+function draw(){
+  clear(sv);const i=Math.floor(k/3),ph=k%3,d=D[i];$('m').value=i+1;$('mv').textContent=d.n;
+  txt(`${i+1} / 4 · ${d.n}`,{x:340,y:34,'text-anchor':'middle',class:'cap'},sv);
+  el('line',{x1:X(30),y1:58,x2:X(30),y2:226,stroke:'var(--bad)','stroke-width':1.8,'stroke-dasharray':'6 4'},sv);
+  txt('30 dB 门禁线',{x:X(30),y:244,'text-anchor':'middle',class:'m'},sv);
+  const row=(y,l,v,ok)=>{txt(l,{x:160,y:y+21,'text-anchor':'end',class:'big'},sv);
+    el('rect',{x:170,y,width:X(v)-170,height:32,rx:5,fill:ok?'var(--good)':'var(--bad)',opacity:.85},sv);
+    txt(`${v.toFixed(2)} dB`,{x:X(v)-8,y:y+21,'text-anchor':'end',class:'big',style:'fill:#fff'},sv);
+    txt(ok?'✓ 过':'✗ 拦下',{x:Math.max(X(v),X(30))+10,y:y+21,class:'big'},sv);};
+  if(ph>=0)row(76,'先试 '+d.f,d.s,d.ok);
+  if(ph>=1)txt(d.w,{x:340,y:278,'text-anchor':'middle',class:'big'},sv);
+  if(ph>=2){row(154,'采用 '+d.p,d.ps,1);txt(`最后用 ${d.p.split(" · ")[0]}，延迟 ${d.ms} ms`,{x:340,y:308,'text-anchor':'middle',class:'big'},sv);}
+}
+function reset(){k=0;draw()}
+function next(){if(k>=11)return false;k++;draw();return true}
+$('m').oninput=e=>{ANIM.stop();k=(+e.target.value-1)*3+2;draw()};
+setupPlayer({captureSeed:1,reset,next},1300);
+</script><a href="https://wikieden.github.io/ai-books/" style="position:fixed;right:12px;bottom:12px;z-index:99;padding:4px 10px;border-radius:14px;background:rgba(127,127,127,.18);color:inherit;font:13px/1.6 system-ui,sans-serif;text-decoration:none">← 全部讲义书</a>
+</body></html>
